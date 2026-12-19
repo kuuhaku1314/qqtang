@@ -147,7 +147,7 @@ func (server *Server) handleMatchStartMessage(config ListenerConfig, session *co
 		return matchStartMessageResult{}
 	}
 	result := matchStartMessageResult{handled: true, response: response, result: "qqt_start_game_success"}
-	if !config.Response.gameBeginEnabled() {
+	if !config.Response.QQTGameBegin {
 		return result
 	}
 	prepared, err := server.prepareRoomMatchStart(session, data)

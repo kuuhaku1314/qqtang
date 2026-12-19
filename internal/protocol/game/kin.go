@@ -386,11 +386,11 @@ func DecodeLocalSetKinAuthorityRequest(packet []byte) (KinTextRequest, error) {
 }
 
 func DecodeLocalSetKinDeclarationRequest(packet []byte) (KinTextRequest, error) {
-	return decodeAliasedKinTextRequest(packet, SetKinDeclarationCommand, LegacySetKinDeclarationCommand, KinDeclarationSlotSize, false)
+	return decodeKinTextRequest(packet, SetKinDeclarationCommand, KinDeclarationSlotSize, false)
 }
 
 func DecodeLocalSetKinNotificationRequest(packet []byte) (KinTextRequest, error) {
-	return decodeAliasedKinTextRequest(packet, SetKinNotificationCommand, LegacySetKinNotificationCommand, KinDeclarationSlotSize, true)
+	return decodeKinTextRequest(packet, SetKinNotificationCommand, KinDeclarationSlotSize, true)
 }
 
 func DecodeLocalSetKinBadgeRequest(packet []byte) (KinBadgeRequest, error) {
@@ -594,34 +594,30 @@ func BuildLocalKinAuthorityResponse(packet []byte, result uint16, request KinAut
 }
 
 func BuildLocalKinTextResponse(packet []byte, command uint16, result uint16, request KinTextRequest, reason string) ([]byte, error) {
-	canonicalCommand, err := canonicalKinTextCommand(command)
-	if err != nil {
-		return nil, err
-	}
 	var payload []byte
-	if canonicalCommand == UpdateKinTitleCommand {
-		payload = binary.BigEndian.AppendUint32(payload, request.UIN)
-		payload = binary.BigEndian.AppendUint16(payload, result)
-	} else if canonicalCommand == SetKinAuthorityCommand {
-		payload = binary.BigEndian.AppendUint16(payload, result)
-		payload = binary.BigEndian.AppendUint32(payload, request.KinIndex)
-	} else {
-		payload = binary.BigEndian.AppendUint16(payload, result)
-	}
-	if canonicalCommand == SetKinDeclarationCommand {
-		payload = binary.BigEndian.AppendUint32(payload, request.UIN)
-		payload = binary.BigEndian.AppendUint32(payload, request.KinIndex)
-	} else if canonicalCommand == SetKinNotificationCommand {
-		payload = binary.BigEndian.AppendUint32(payload, request.KinIndex)
-		payload = binary.BigEndian.AppendUint32(payload, request.UIN)
-	} else if canonicalCommand != UpdateKinTitleCommand && canonicalCommand != SetKinAuthorityCommand {
-		return nil, fmt.Errorf("unsupported canonical kin text response command 0x%04X", canonicalCommand)
-	}
+	var err error
 	maximum := KinTitleSlotSize
-	if canonicalCommand != UpdateKinTitleCommand && canonicalCommand != SetKinAuthorityCommand {
+	switch command {
+	case UpdateKinTitleCommand:
+		payload = binary.BigEndian.AppendUint32(payload, request.UIN)
+		payload = binary.BigEndian.AppendUint16(payload, result)
+	case SetKinAuthorityCommand:
+		payload = binary.BigEndian.AppendUint16(payload, result)
+		payload = binary.BigEndian.AppendUint32(payload, request.KinIndex)
+	case SetKinDeclarationCommand:
 		maximum = KinDeclarationSlotSize
+		payload = binary.BigEndian.AppendUint16(payload, result)
+		payload = binary.BigEndian.AppendUint32(payload, request.UIN)
+		payload = binary.BigEndian.AppendUint32(payload, request.KinIndex)
+	case SetKinNotificationCommand:
+		maximum = KinDeclarationSlotSize
+		payload = binary.BigEndian.AppendUint16(payload, result)
+		payload = binary.BigEndian.AppendUint32(payload, request.KinIndex)
+		payload = binary.BigEndian.AppendUint32(payload, request.UIN)
+	default:
+		return nil, fmt.Errorf("unsupported kin text command 0x%04X", command)
 	}
-	if canonicalCommand == SetKinAuthorityCommand {
+	if command == SetKinAuthorityCommand {
 		var title []byte
 		title, err = encodeKinAuthorityTitleObject(request.Text)
 		if err == nil {
@@ -634,16 +630,13 @@ func BuildLocalKinTextResponse(packet []byte, command uint16, result uint16, req
 	if err != nil {
 		return nil, err
 	}
-	if canonicalCommand != UpdateKinTitleCommand {
+	if command != UpdateKinTitleCommand {
 		payload, err = appendKinText(payload, reason, KinReasonSlotSize, 2)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if canonicalCommand != command {
-		return buildKinResponseAs(packet, command, canonicalCommand, payload)
-	}
-	return buildKinResponse(packet, canonicalCommand, payload)
+	return buildKinResponse(packet, command, payload)
 }
 
 // BuildLocalKinSessionRestore seeds QQTSection's otherwise empty per-process
@@ -837,7 +830,7 @@ func decodeKinTextRequestBytes(packet []byte, command uint16, maximum int, index
 	if err != nil {
 		return KinTextRequest{}, nil, err
 	}
-	request := KinTextRequest{Time: binary.BigEndian.Uint32(payload[4:8])}
+	var request KinTextRequest
 	if indexFirst {
 		request.KinIndex = binary.BigEndian.Uint32(payload[0:4])
 		request.UIN = binary.BigEndian.Uint32(payload[4:8])
@@ -855,30 +848,6 @@ func decodeKinTextRequestBytes(packet []byte, command uint16, maximum int, index
 		return KinTextRequest{}, nil, err
 	}
 	return request, payload[14 : 14+length], nil
-}
-
-func decodeAliasedKinTextRequest(packet []byte, command, legacyCommand uint16, maximum int, indexFirst bool) (KinTextRequest, error) {
-	decoded, err := decodeLocalPacket(packet)
-	if err != nil {
-		return KinTextRequest{}, err
-	}
-	if decoded.Command != command && decoded.Command != legacyCommand {
-		return KinTextRequest{}, fmt.Errorf("kin command 0x%04X, want 0x%04X or legacy 0x%04X", decoded.Command, command, legacyCommand)
-	}
-	return decodeKinTextRequest(packet, decoded.Command, maximum, indexFirst)
-}
-
-func canonicalKinTextCommand(command uint16) (uint16, error) {
-	switch command {
-	case UpdateKinTitleCommand, SetKinAuthorityCommand, SetKinDeclarationCommand, SetKinNotificationCommand:
-		return command, nil
-	case LegacySetKinDeclarationCommand:
-		return SetKinDeclarationCommand, nil
-	case LegacySetKinNotificationCommand:
-		return SetKinNotificationCommand, nil
-	default:
-		return 0, fmt.Errorf("unsupported kin text response command 0x%04X", command)
-	}
 }
 
 func decodeKinPacket(packet []byte, command uint16, minimumPayloadSize, maximumPayloadSize int) (localPacket, []byte, error) {

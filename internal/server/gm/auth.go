@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"qqtang/internal/configjson"
 )
 
 const (
@@ -50,15 +52,9 @@ func NewCredentials(username, password string) (*Credentials, error) {
 }
 
 func LoadCredentials(path string) (*Credentials, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read GM authentication config: %w", err)
-	}
 	var credentials Credentials
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&credentials); err != nil {
-		return nil, fmt.Errorf("decode GM authentication config: %w", err)
+	if err := configjson.Load(path, &credentials); err != nil {
+		return nil, fmt.Errorf("load GM authentication config: %w", err)
 	}
 	if err := credentials.Validate(); err != nil {
 		return nil, err

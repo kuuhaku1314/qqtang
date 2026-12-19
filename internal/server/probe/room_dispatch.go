@@ -36,7 +36,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 	followUpResult := "qqt_room_followup"
 	var postResponse func()
 
-	if len(response) == 0 && config.Response.gameBeginEnabled() {
+	if len(response) == 0 && config.Response.QQTGameBegin {
 		if selection, selectionErr := game.DecodeLocalChangeTeamRequest(data); selectionErr == nil {
 			response, selectionErr = game.BuildLocalChangeTeamSuccess(data)
 			if selectionErr == nil {
@@ -64,7 +64,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 			}
 		}
 	}
-	if len(response) == 0 && config.Response.gameBeginEnabled() {
+	if len(response) == 0 && config.Response.QQTGameBegin {
 		if selection, selectionErr := game.DecodeLocalChangeRoleRequest(data); selectionErr == nil {
 			response, selectionErr = game.BuildLocalChangeRoleSuccess(data)
 			resolvedRoleID := selection.RoleID
@@ -125,7 +125,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 			}
 		}
 	}
-	if len(response) == 0 && config.Response.gameBeginEnabled() {
+	if len(response) == 0 && config.Response.QQTGameBegin {
 		if seatRequest, seatErr := game.DecodeLocalSetSeatStatusRequest(data); seatErr == nil {
 			roomID := session.RoomID
 			response, seatErr = game.BuildLocalSetSeatStatusSuccess(data)
@@ -151,7 +151,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 			}
 		}
 	}
-	if len(response) == 0 && config.Response.gameBeginEnabled() {
+	if len(response) == 0 && config.Response.QQTGameBegin {
 		if selection, selectionErr := game.DecodeLocalChangeRoomTypeRequest(data); selectionErr == nil {
 			roomID := session.RoomID
 			response, selectionErr = game.BuildLocalChangeRoomTypeSuccess(data)
@@ -172,7 +172,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 			}
 		}
 	}
-	if len(response) == 0 && config.Response.gameBeginEnabled() {
+	if len(response) == 0 && config.Response.QQTGameBegin {
 		if inspection, inspectErr := game.InspectLocalPacket(data); inspectErr == nil && inspection.Command == game.ModifyRoomInfoCommand {
 			selection, selectionErr := game.DecodeLocalModifyRoomInfoRequest(data)
 			// Captured first-stage selections carry ContinueID=0 even when the

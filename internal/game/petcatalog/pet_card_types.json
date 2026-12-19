@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "non_entity_item_ids": [4334, 4335],
   "mappings": [
     { "item_id": 28001, "pet_type_id": 25001 },

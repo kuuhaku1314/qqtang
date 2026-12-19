@@ -96,7 +96,7 @@ func TestAuxiliaryShopConnectionSavesIntoPrimaryWithoutClaimingSecondLogin(t *te
 	profile := game.DefaultPlayerProfile()
 	profile.GameInfo.RoleID = 7
 	profile.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(22, 1)}
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err := equipment.NewCatalog([]itemcatalog.Entry{{ID: 22, Index: 4, Name: "hat", RegistryCategory: "cap", Categories: []string{"cap"}}})
@@ -146,7 +146,7 @@ func TestEnterSessionRoomBuildsTwoPlayerSnapshot(t *testing.T) {
 	const ownerUIN uint32 = 1_000_002
 	const joinerUIN uint32 = 1_000_001
 	for uin, profile := range map[uint32]game.PlayerProfile{ownerUIN: ownerProfile, joinerUIN: joinerProfile} {
-		if err := store.Save(context.Background(), uin, profile); err != nil {
+		if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -381,7 +381,7 @@ func TestServerSelectedRoomRoleIsSessionScoped(t *testing.T) {
 	defer store.Close()
 	profile := game.DefaultPlayerProfile()
 	const uin = 1_000_001
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	server := &Server{
@@ -683,10 +683,10 @@ func TestAdventureArbitratorConsumesForwardedParticipantsPreparedItem(t *testing
 	item := game.NewPermanentItemInfo(game.LargeStaminaPotionItemID, 2)
 	item.ItemStatus = game.ItemStatusActive
 	peerProfile.Inventory = []game.ItemInfo{item}
-	if err = store.Save(context.Background(), 1_000_001, ownerProfile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), 1_000_001, ownerProfile); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Save(context.Background(), 1_000_002, peerProfile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), 1_000_002, peerProfile); err != nil {
 		t.Fatal(err)
 	}
 	ownerServer, ownerClient := net.Pipe()
@@ -812,7 +812,7 @@ func TestServerAdventureLossRewardPersistsAfterSettlement(t *testing.T) {
 	beforeCompetitiveDraws := session.Profile.GameInfo.EqualNum
 	beforeCompetitivePoints := session.Profile.GameInfo.Point
 	beforeCompetitiveDegree := session.Profile.GameInfo.Degree
-	if err := store.Save(context.Background(), session.UIN, session.Profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), session.UIN, session.Profile); err != nil {
 		t.Fatal(err)
 	}
 	if err := server.completeAdventureMatch(session, "test", &adventureSettlementCommit{
@@ -1792,5 +1792,24 @@ func TestLiveRoomRoutingSessionsDoesNotWaitForDispatcherMutex(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("room routing waited for the connection dispatcher mutex")
+	}
+}
+
+func TestPreparedAdventureItemsOnlyExposeActiveRole(t *testing.T) {
+	server := &Server{}
+	for _, tc := range []struct {
+		status, role byte
+		count        int
+	}{
+		{game.ItemStatusAvailable, 0, 0}, {game.ItemStatusCollected, 0, 0},
+		{game.ItemStatusLearnedRecipe, 0, 0}, {game.ItemStatusActive, 2, 0},
+		{game.ItemStatusActive, 7, 1}, {game.ItemStatusActive, 0, 1},
+	} {
+		potion := game.NewPermanentItemInfo(game.LargeStaminaPotionItemID, 498)
+		potion.ItemStatus, potion.ItemRoleID = tc.status, tc.role
+		items, err := server.preparedAdventureItems(game.PlayerProfile{Inventory: []game.ItemInfo{potion}}, 7)
+		if err != nil || len(items) != tc.count || (len(items) == 1 && items[0].Quantity != 498) {
+			t.Fatalf("prepared list %+v = %+v, %v", tc, items, err)
+		}
 	}
 }

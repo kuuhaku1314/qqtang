@@ -3,12 +3,10 @@ package persistence
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"strings"
-	"time"
 
 	"qqtang/internal/game/itemeffect"
 	"qqtang/internal/game/petcatalog"
@@ -121,13 +119,9 @@ func (store *PlayerStore) DeletePet(ctx context.Context, uin, petID uint32) (boo
 		return false, fmt.Errorf("begin pet removal for UIN %d: %w", uin, err)
 	}
 	defer tx.Rollback()
-	var encoded string
-	if err := tx.QueryRowContext(ctx, `SELECT profile_json FROM local_players WHERE uin = ?`, uin).Scan(&encoded); err != nil {
-		return false, fmt.Errorf("load profile for pet removal from UIN %d: %w", uin, err)
-	}
-	var profile game.PlayerProfile
-	if err := json.Unmarshal([]byte(encoded), &profile); err != nil {
-		return false, fmt.Errorf("decode profile for pet removal from UIN %d: %w", uin, err)
+	profile, err := readProfileRecordTx(ctx, tx, uin)
+	if err != nil {
+		return false, err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM player_pets WHERE uin = ? AND pet_id = ?`, uin, petID)
 	if err != nil {
@@ -142,14 +136,7 @@ func (store *PlayerStore) DeletePet(ctx context.Context, uin, petID uint32) (boo
 	}
 	if profile.GameInfo.PetID == petID {
 		profile.GameInfo.PetID = 0
-		profileRecord := profile
-		profileRecord.Inventory = nil
-		updated, marshalErr := json.Marshal(profileRecord)
-		if marshalErr != nil {
-			return false, fmt.Errorf("encode profile after pet removal from UIN %d: %w", uin, marshalErr)
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE local_players SET profile_json = ?, updated_utc = ? WHERE uin = ?`,
-			string(updated), time.Now().UTC().Format(time.RFC3339Nano), uin); err != nil {
+		if err := writeProfileRecordTx(ctx, tx, uin, profile); err != nil {
 			return false, fmt.Errorf("clear equipped pet %d from UIN %d: %w", petID, uin, err)
 		}
 	}
@@ -198,7 +185,7 @@ func (store *PlayerStore) AdoptPetFromInventory(ctx context.Context, uin uint32,
 	if count >= capacity {
 		return game.PetInfo{}, 0, fmt.Errorf("UIN %d has %d pets: %w", uin, count, ErrPetCapacityReached)
 	}
-	remaining, err := consumeInventoryItemTx(ctx, tx, uin, cardItemID)
+	remaining, err := consumeInventoryItemTx(ctx, tx, uin, cardItemID, 1, nil)
 	if err != nil {
 		return game.PetInfo{}, 0, fmt.Errorf("consume pet card %d: %w", cardItemID, err)
 	}
@@ -222,7 +209,7 @@ func (store *PlayerStore) AdoptPetFromInventory(ctx context.Context, uin uint32,
 	if err = tx.Commit(); err != nil {
 		return game.PetInfo{}, 0, fmt.Errorf("commit pet adoption for UIN %d: %w", uin, err)
 	}
-	return pet, remaining, nil
+	return pet, remaining.NumOfItem, nil
 }
 
 func playerPetCapacityTx(ctx context.Context, tx *sql.Tx, uin uint32) (int, error) {
@@ -302,7 +289,7 @@ func (store *PlayerStore) LearnPetSkillFromInventory(ctx context.Context, uin, p
 	if len(pet.Skills) >= game.PetSkillsSlotSize {
 		return game.PetInfo{}, 0, fmt.Errorf("pet %d already has the protocol maximum of %d skills", petID, game.PetSkillsSlotSize)
 	}
-	remaining, err := consumeInventoryItemTx(ctx, tx, uin, bookItemID)
+	remaining, err := consumeInventoryItemTx(ctx, tx, uin, bookItemID, 1, nil)
 	if err != nil {
 		return game.PetInfo{}, 0, fmt.Errorf("consume pet skill book %d: %w", bookItemID, err)
 	}
@@ -313,7 +300,7 @@ func (store *PlayerStore) LearnPetSkillFromInventory(ctx context.Context, uin, p
 	if err = tx.Commit(); err != nil {
 		return game.PetInfo{}, 0, fmt.Errorf("commit pet skill learning for UIN %d: %w", uin, err)
 	}
-	return pet, remaining, nil
+	return pet, remaining.NumOfItem, nil
 }
 
 // FeedPetFromInventory consumes the food and updates the pet in one SQLite
@@ -335,7 +322,7 @@ func (store *PlayerStore) FeedPetFromInventory(ctx context.Context, uin, petID u
 	if err != nil {
 		return game.PetInfo{}, 0, err
 	}
-	remaining, err := consumeInventoryItemTx(ctx, tx, uin, foodItemID)
+	remaining, err := consumeInventoryItemTx(ctx, tx, uin, foodItemID, 1, nil)
 	if err != nil {
 		return game.PetInfo{}, 0, fmt.Errorf("consume pet food %d: %w", foodItemID, err)
 	}
@@ -350,7 +337,7 @@ func (store *PlayerStore) FeedPetFromInventory(ctx context.Context, uin, petID u
 	if err = tx.Commit(); err != nil {
 		return game.PetInfo{}, 0, fmt.Errorf("commit pet feeding for UIN %d: %w", uin, err)
 	}
-	return pet, remaining, nil
+	return pet, remaining.NumOfItem, nil
 }
 
 func (store *PlayerStore) SetPetActive(ctx context.Context, uin, petID uint32, active bool) (game.PetInfo, error) {
@@ -457,31 +444,6 @@ func boundedAddUint16(value, increment, maximum uint16) uint16 {
 		return maximum
 	}
 	return value + increment
-}
-
-func consumeInventoryItemTx(ctx context.Context, tx *sql.Tx, uin uint32, itemID uint16) (uint32, error) {
-	var quantity uint64
-	if err := tx.QueryRowContext(ctx, `SELECT quantity FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, itemID).Scan(&quantity); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return 0, ErrInventoryItemMissing
-		}
-		return 0, err
-	}
-	if quantity == 0 {
-		return 0, ErrInventoryItemMissing
-	}
-	quantity--
-	if quantity == 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM player_loadouts WHERE uin = ? AND item_id = ?`, uin, itemID); err != nil {
-			return 0, err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, itemID); err != nil {
-			return 0, err
-		}
-	} else if _, err := tx.ExecContext(ctx, `UPDATE player_inventory SET quantity = ? WHERE uin = ? AND item_id = ?`, quantity, uin, itemID); err != nil {
-		return 0, err
-	}
-	return uint32(quantity), nil
 }
 
 func readPetTx(ctx context.Context, tx *sql.Tx, uin, petID uint32) (game.PetInfo, error) {

@@ -5,11 +5,11 @@ package functionitem
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
 	"io"
 	"math/big"
-	"os"
+
+	"qqtang/internal/configjson"
 )
 
 const (
@@ -44,19 +44,9 @@ type BreakEggCatalog struct {
 }
 
 func LoadBreakEggCatalog(path string) (*BreakEggCatalog, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("open break-egg rewards: %w", err)
-	}
-	defer file.Close()
 	var config BreakEggConfig
-	decoder := json.NewDecoder(file)
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&config); err != nil {
-		return nil, fmt.Errorf("decode break-egg rewards: %w", err)
-	}
-	if config.SchemaVersion != 1 {
-		return nil, fmt.Errorf("break-egg reward schema %d, want 1", config.SchemaVersion)
+	if err := configjson.Load(path, &config); err != nil {
+		return nil, fmt.Errorf("load break-egg rewards: %w", err)
 	}
 	catalog := &BreakEggCatalog{
 		eggTiers: make(map[uint16]uint16, len(config.EggTiers)), hammerBoost: make(map[uint16]uint16, len(config.HammerBoost)),
@@ -97,8 +87,8 @@ func LoadBreakEggCatalog(path string) (*BreakEggCatalog, error) {
 	if len(catalog.eggTiers) != 4 || len(catalog.hammerBoost) != 3 || catalog.maximumTier == 0 {
 		return nil, fmt.Errorf("break-egg catalog requires four eggs and three hammers")
 	}
-	for tier := uint16(1); tier <= catalog.maximumTier; tier++ {
-		if len(catalog.rewardTiers[tier]) == 0 {
+	for tier := 1; tier <= int(catalog.maximumTier); tier++ {
+		if len(catalog.rewardTiers[uint16(tier)]) == 0 {
 			return nil, fmt.Errorf("break-egg reward tier %d is missing", tier)
 		}
 	}
@@ -125,10 +115,7 @@ func (catalog *BreakEggCatalog) Select(eggID, hammerID uint16, entropy io.Reader
 	if !ok {
 		return Reward{}, 0, fmt.Errorf("item %d is not a configured hammer", hammerID)
 	}
-	tier := baseTier + boost
-	if tier > catalog.maximumTier {
-		tier = catalog.maximumTier
-	}
+	tier := uint16(min(uint32(baseTier)+uint32(boost), uint32(catalog.maximumTier)))
 	rewards := catalog.rewardTiers[tier]
 	var total int64
 	for _, reward := range rewards {

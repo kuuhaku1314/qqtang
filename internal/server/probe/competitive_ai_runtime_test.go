@@ -1512,7 +1512,7 @@ func TestCompetitiveAIReliableHitAuditCommitsExactPendingVirtualRequest(t *testi
 		t.Fatalf("non-authority reliable audit was accepted: %+v", nonAuthorityResult)
 	}
 
-	if !runtime.hasHitRequest(hit, time.Now().Add(24*time.Hour)) || len(runtime.hitRequests) != 1 {
+	if !runtime.hasHitRequest(hit) || len(runtime.hitRequests) != 1 {
 		t.Fatalf("committed lifecycle marker was lost before actor death: %+v", runtime.hitRequests)
 	}
 	runtime.mu.Lock()

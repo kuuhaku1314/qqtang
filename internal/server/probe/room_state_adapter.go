@@ -6,7 +6,6 @@ import (
 	"math"
 	"sort"
 
-	"qqtang/internal/game/equipment"
 	lobbystate "qqtang/internal/game/lobby"
 	"qqtang/internal/game/mapdata"
 	roomstate "qqtang/internal/game/room"
@@ -298,12 +297,10 @@ func (server *Server) enterRoomResponse(session *connectionSession, snapshot roo
 			}
 		}
 		profile.GameInfo.RoleID = member.RoleID
-		var assignments []equipment.Assignment
-		profile, assignments, err = server.projectProfileEquipment(context.Background(), presence.UIN, profile)
+		profile, _, err = server.projectProfileEquipment(context.Background(), presence.UIN, profile)
 		if err != nil {
 			return game.EnterRoomResponseOld{}, fmt.Errorf("project room player %d equipment: %w", member.PlayerID, err)
 		}
-		profile.Inventory = server.equipmentCatalog.ProjectInventoryForRoom(profile.Inventory, assignments)
 		status := byte(0)
 		if member.Ready {
 			status = 1

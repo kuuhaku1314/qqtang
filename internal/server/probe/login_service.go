@@ -75,63 +75,24 @@ func (server *Server) handleLoginRequest(session *connectionSession, connectionI
 		})
 	}
 
-	seedProfile := server.config.playerProfileForUIN(loginRequest.UIN)
-	profile := seedProfile
+	profile := server.config.playerProfileForUIN(loginRequest.UIN)
 	if server.playerStore != nil {
 		players, serviceErr := server.players()
 		if serviceErr != nil {
 			loginErr = serviceErr
 		} else {
-			profile, loginErr = players.LoadOrCreate(context.Background(), loginRequest.UIN, profile)
-		}
-		profileChanged := false
-		// Profiles persisted before lobby-player serialization did not have a
-		// nickname. Fill only the absent field from the configured seed;
-		// existing user-edited names remain authoritative.
-		if loginErr == nil && profile.Nickname == "" {
-			profile.Nickname = seedProfile.Nickname
-			profileChanged = true
-		}
-		// Room-pool topology belongs to the selected local section, not to a
-		// durable character save. Project configured values over old saves.
-		if loginErr == nil && (profile.RoomCount != seedProfile.RoomCount || profile.MinimumRoomID != seedProfile.MinimumRoomID) {
-			profile.RoomCount = seedProfile.RoomCount
-			profile.MinimumRoomID = seedProfile.MinimumRoomID
-			profileChanged = true
-		}
-		if loginErr == nil && profileChanged {
-			profile, loginErr = players.UpdateProfile(context.Background(), loginRequest.UIN, func(current *game.PlayerProfile) error {
-				if current.Nickname == "" {
-					current.Nickname = seedProfile.Nickname
-				}
-				current.RoomCount = seedProfile.RoomCount
-				current.MinimumRoomID = seedProfile.MinimumRoomID
-				return nil
-			})
+			loaded, err := players.Load(context.Background(), loginRequest.UIN)
+			loginErr = err
+			// The endpoint defines the room range.
+			loaded.RoomCount = profile.RoomCount
+			loaded.MinimumRoomID = profile.MinimumRoomID
+			profile = loaded
 		}
 	}
 	if loginErr != nil {
 		server.log(logEvent{Level: "error", Event: "player_profile_load_failed", ConnectionID: connectionID, AccountID: fmt.Sprint(loginRequest.UIN), Result: "sqlite", ErrorContext: loginErr.Error()})
 		return result
 	}
-	// RequestLearnScroll is the canonical ITEM_STATUS_CHANGE (0x0085) path.
-	// Repair the normalized server recipe index from status-4 books at login so
-	// profiles learned before that mapping was recovered remain usable.
-	if server.playerStore != nil && server.combineCatalog != nil {
-		players, serviceErr := server.players()
-		if serviceErr != nil {
-			loginErr = serviceErr
-		} else {
-			loginErr = players.ReconcileLearnedRecipes(context.Background(), loginRequest.UIN, server.combineCatalog)
-		}
-		if loginErr != nil {
-			server.log(logEvent{Level: "error", Event: "player_recipe_reconcile_failed", ConnectionID: connectionID, AccountID: fmt.Sprint(loginRequest.UIN), Result: "sqlite", ErrorContext: loginErr.Error()})
-			return result
-		}
-	}
-	// Section topology belongs to the selected game-server endpoint. Never
-	// trust a stale section value loaded from an account save; REQUEST_LOGIN is
-	// the client's explicit district selection and was validated above.
 	profile.SectionID = loginRequest.SectionID
 	if loginRequest.RoleID == 0 {
 		loginErr = fmt.Errorf("login role ID must be non-zero")
@@ -148,17 +109,16 @@ func (server *Server) handleLoginRequest(session *connectionSession, connectionI
 		server.log(logEvent{Level: "error", Event: "login_profile_projection_failed", ConnectionID: connectionID, AccountID: fmt.Sprint(loginRequest.UIN), Result: fmt.Sprintf("role_%d", loginRequest.RoleID), ErrorContext: loginErr.Error()})
 		return result
 	}
-	presenceErr := server.worldState().EnterLobby(loginRequest.UIN, session.Profile)
-	if presenceErr != nil {
-		server.log(logEvent{Level: "error", Event: "lobby_presence_failed", ConnectionID: connectionID, AccountID: fmt.Sprint(loginRequest.UIN), Result: "lobby_state", ErrorContext: presenceErr.Error()})
+	result.response, loginErr = game.BuildLocalLoginSuccess(data, session.Profile.ToClientLoginConfig())
+	if loginErr != nil {
+		server.log(logEvent{Level: "error", Event: "login_response_build_failed", ConnectionID: connectionID, AccountID: fmt.Sprint(loginRequest.UIN), ErrorContext: loginErr.Error()})
 		return result
 	}
-	loginConfig := session.Profile.ToClientLoginConfig()
-	result.response, _ = game.BuildLocalLoginSuccess(data, loginConfig)
-	result.result = "preset"
-	if len(result.response) > 0 {
-		result.result = "qqt_login_success"
+	if err := server.worldState().EnterLobby(loginRequest.UIN, session.Profile); err != nil {
+		server.log(logEvent{Level: "error", Event: "lobby_presence_failed", ConnectionID: connectionID, AccountID: fmt.Sprint(loginRequest.UIN), Result: "lobby_state", ErrorContext: err.Error()})
+		return result
 	}
+	result.result = "qqt_login_success"
 	if session.Profile.KinIndex != 0 {
 		kinRestore, restoreErr := game.BuildLocalKinSessionRestore(data, loginRequest.UIN, session.Profile.KinIndex)
 		if restoreErr != nil {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -487,7 +486,10 @@ func New(config Config) (*Server, error) {
 		authenticationState: newAuthenticationState(),
 		mapCatalog:          catalog, adventureRules: adventureRules, roleRules: roleRules,
 		competitiveAIBubbleCostumes: bubbleCostumes,
-		equipmentCatalog:            equipmentCatalog, forgeCatalog: forgeCatalog, combineCatalog: combineCatalog, itemKindsByID: resources.itemKindsByID, itemEffectCatalog: resources.itemEffectCatalog, breakEggCatalog: resources.breakEggCatalog, shopCatalog: shopCatalog, playerStore: playerStore, playerService: playerService,
+		equipmentCatalog:            equipmentCatalog, forgeCatalog: forgeCatalog, combineCatalog: combineCatalog,
+		itemKindsByID: resources.itemKindsByID, itemEffectCatalog: resources.itemEffectCatalog,
+		breakEggCatalog: resources.breakEggCatalog, shopCatalog: shopCatalog,
+		playerStore: playerStore, playerService: playerService,
 		petCardsByItem: resources.petCardsByItem, petSkillBooksByItem: resources.petSkillBooksByItem,
 		petCardItemByType: resources.petCardItemByType, petInnateSkillsByType: resources.petInnateSkillsByType,
 		petInnateRulesByType: resources.petInnateRulesByType,
@@ -770,12 +772,6 @@ func (server *Server) handleTCP(ctx context.Context, connection net.Conn, config
 	defer server.unregisterLiveSession(connection)
 	server.log(logEvent{Level: "info", Event: "connection_opened", ConnectionID: id, Network: "tcp", LocalAddress: local, RemoteAddress: remote, Result: config.Name})
 	defer server.log(logEvent{Level: "info", Event: "connection_closed", ConnectionID: id, Network: "tcp", LocalAddress: local, RemoteAddress: remote, Result: config.Name})
-	if config.Response.OnConnectHex != "" {
-		response, _ := hex.DecodeString(config.Response.OnConnectHex)
-		if server.takeResponse(config) && !server.writeTCP(connection, id, local, remote, response, "on_connect") {
-			return
-		}
-	}
 	buffer := make([]byte, server.config.MaxPacketSize)
 	var pending []byte
 	defer func() {
@@ -933,24 +929,9 @@ func (server *Server) handleTCPMessage(connection net.Conn, config ListenerConfi
 	if !outcome.keepConnection {
 		return false
 	}
+	// Send the login response and restore packets before announcing presence.
 	if len(outcome.response) > 0 && outcome.result == "qqt_login_success" {
-		copies := config.Response.QQTLoginSuccessCopies
-		if copies == 0 {
-			copies = 1
-		}
-		for copyIndex := 1; copyIndex <= copies; copyIndex++ {
-			if !server.takeResponse(config) {
-				break
-			}
-			copyResult := outcome.result
-			if copies > 1 {
-				copyResult = fmt.Sprintf("%s_copy_%d_of_%d", outcome.result, copyIndex, copies)
-			}
-			if !server.writeTCP(connection, id, local, remote, outcome.response, copyResult) {
-				return false
-			}
-		}
-		if len(outcome.followUp) != 0 && !server.writeTCP(connection, id, local, remote, outcome.followUp, outcome.followUpResult) {
+		if !server.writeTCP(connection, id, local, remote, outcome.response, outcome.result) {
 			return false
 		}
 		for _, packet := range outcome.additionalFollowUps {
@@ -965,7 +946,7 @@ func (server *Server) handleTCPMessage(connection net.Conn, config ListenerConfi
 	}
 	if outcome.requiresOrderedDelivery() {
 		return server.deliverTCPSequence(tcpSequenceDelivery{
-			connection: connection, config: config, session: session, connectionID: id,
+			connection: connection, session: session, connectionID: id,
 			local: local, remote: remote, request: data,
 			beforeResponse: outcome.beforeResponse, beforeResponseResult: outcome.beforeResponseResult,
 			response: outcome.response, result: outcome.result, followUp: outcome.followUp, followUpResult: outcome.followUpResult,
@@ -982,9 +963,6 @@ func (server *Server) handleTCPMessage(connection net.Conn, config ListenerConfi
 		if outcome.postResponse != nil {
 			outcome.postResponse()
 		}
-		return true
-	}
-	if !server.takeResponse(config) {
 		return true
 	}
 	if !server.writeTCP(connection, id, local, remote, outcome.response, outcome.result) {
@@ -1721,35 +1699,8 @@ func (server *Server) serveUDP(ctx context.Context, connection *net.UDPConn, con
 			server.captureRecord(capture.NewRecord(time.Now(), id, "client_to_server", "udp", local, remote.String(), data))
 			server.log(logEvent{Level: "info", Event: "message_received", ConnectionID: id, MessageLength: n, Result: "captured", Network: "udp", LocalAddress: local, RemoteAddress: remote.String()})
 		}
-		if server.handleLegacyUDPControl(connection, config.Name, id, local, remote, data) {
-			continue
-		}
-		response, result := config.response, "preset"
-		if config.Response.EchoAfterReceive {
-			response, result = data, "echo"
-		}
-		if len(response) > 0 && server.takeResponse(config) {
-			if _, err := connection.WriteToUDP(response, remote); err != nil {
-				server.log(logEvent{Level: "error", Event: "udp_write_failed", ConnectionID: id, ErrorContext: err.Error()})
-				continue
-			}
-			server.captureRecord(capture.NewRecord(time.Now(), id, "server_to_client", "udp", local, remote.String(), response))
-			server.log(logEvent{Level: "info", Event: "message_sent", ConnectionID: id, MessageLength: len(response), Result: result, Network: "udp", LocalAddress: local, RemoteAddress: remote.String()})
-		}
+		server.handleLegacyUDPControl(connection, config.Name, id, local, remote, data)
 	}
-}
-
-func (server *Server) takeResponse(config ListenerConfig) bool {
-	if config.Response.MaxSends == 0 {
-		return true
-	}
-	server.responseMu.Lock()
-	defer server.responseMu.Unlock()
-	if server.responses[config.Name] >= config.Response.MaxSends {
-		return false
-	}
-	server.responses[config.Name]++
-	return true
 }
 
 func (server *Server) nextGameDataSequence() uint32 {

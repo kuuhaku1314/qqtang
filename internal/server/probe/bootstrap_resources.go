@@ -142,7 +142,7 @@ func loadServerStaticResources(config Config) (serverStaticResources, error) {
 		}
 	}
 	if config.ClientRoot != "" && responseFamilyEnabled(config, func(response ResponseConfig) bool {
-		return response.QQTLoginSuccess || response.gameBeginEnabled()
+		return response.QQTLoginSuccess || response.QQTGameBegin
 	}) {
 		if err := loadItems("item-use policy"); err != nil {
 			return resources, err
@@ -208,7 +208,7 @@ func loadServerStaticResources(config Config) (serverStaticResources, error) {
 			return resources, fmt.Errorf("validate client shop catalog: %w", err)
 		}
 	}
-	if responseFamilyEnabled(config, func(response ResponseConfig) bool { return response.gameBeginEnabled() }) {
+	if responseFamilyEnabled(config, func(response ResponseConfig) bool { return response.QQTGameBegin }) {
 		var err error
 		if config.CompetitiveMapRulesPath != "" {
 			resources.mapCatalog, err = mapdata.LoadCatalogWithMapRules(config.ClientRoot, config.CompetitiveMapRulesPath)

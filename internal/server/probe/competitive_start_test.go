@@ -1479,3 +1479,19 @@ func TestSinglePlayerBossCardRequiresEligibleBossMap(t *testing.T) {
 		t.Fatalf("eligible Water11 Boss start = handled:%t response:%d begin:%d Boss:%d result:%s", boss.handled, len(boss.response), len(boss.followUp), len(boss.startFollowUp), boss.result)
 	}
 }
+
+func TestBossRewardProbabilityDistinguishesMissingAndZero(t *testing.T) {
+	zero, hundred, invalid := uint8(0), uint8(100), uint8(101)
+	for _, tc := range []struct {
+		chance *uint8
+		count  int
+	}{{nil, 1}, {&zero, 0}, {&hundred, 1}, {&invalid, -1}} {
+		server := &Server{config: Config{CompetitiveBossRewards: map[string][]CompetitiveBossRewardConfig{
+			"sailor": {{ItemID: 451, ItemCount: 1, ChancePercent: tc.chance}},
+		}}}
+		got, err := server.competitiveBossRewardItems("sailor", 42)
+		if (err != nil) != (tc.count < 0) || (err == nil && len(got.OutfitItems) != tc.count) {
+			t.Fatalf("chance %+v: %+v, %v", tc, got, err)
+		}
+	}
+}

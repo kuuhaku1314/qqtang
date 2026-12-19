@@ -408,7 +408,6 @@ func parseFoodEffect(description string) (FoodEffect, bool) {
 }
 
 type cardTypeMappingFile struct {
-	SchemaVersion    uint32   `json:"schema_version"`
 	NonEntityItemIDs []uint32 `json:"non_entity_item_ids"`
 	Mappings         []struct {
 		ItemID    uint32 `json:"item_id"`
@@ -420,9 +419,6 @@ func loadCardLinks(clientRoot string, definitions []Definition, skills []SkillDe
 	var mapping cardTypeMappingFile
 	if err := json.Unmarshal(petCardTypeMappingJSON, &mapping); err != nil {
 		return nil, fmt.Errorf("decode embedded pet-card mapping: %w", err)
-	}
-	if mapping.SchemaVersion != 1 {
-		return nil, fmt.Errorf("unsupported pet-card mapping schema %d", mapping.SchemaVersion)
 	}
 	_, registry, err := itemcatalog.LoadItemRegistry(clientRoot)
 	if err != nil {

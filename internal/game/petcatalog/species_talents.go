@@ -36,15 +36,11 @@ func applySpeciesTalents(definitions []Definition, cards []CardLink, skills []Sk
 		}
 	}
 	var table struct {
-		SchemaVersion int                        `json:"schema_version"`
-		Source        string                     `json:"source"`
-		Pets          []speciesTalentRestoration `json:"pets"`
+		Source string                     `json:"source"`
+		Pets   []speciesTalentRestoration `json:"pets"`
 	}
 	if err := json.Unmarshal(speciesTalentsJSON, &table); err != nil {
 		return fmt.Errorf("decode species talents: %w", err)
-	}
-	if table.SchemaVersion != 1 {
-		return fmt.Errorf("unsupported species talent schema %d", table.SchemaVersion)
 	}
 	seen := map[uint32]bool{}
 	for _, entry := range table.Pets {

@@ -25,10 +25,10 @@ func TestKinInvitationUsesNativeServerOperationRoundTrip(t *testing.T) {
 	inviterProfile.Inventory = append(inviterProfile.Inventory, game.NewPermanentItemInfo(persistence.KinSuperAllianceBookItemID, 1))
 	responderProfile := game.DefaultPlayerProfile()
 	responderProfile.Nickname = "糖二"
-	if err := store.Save(ctx, inviterUIN, inviterProfile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, inviterUIN, inviterProfile); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(ctx, responderUIN, responderProfile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, responderUIN, responderProfile); err != nil {
 		t.Fatal(err)
 	}
 	kin, err := store.CreateKin(ctx, inviterUIN, "糖家族", "欢迎", 0x10, 1)

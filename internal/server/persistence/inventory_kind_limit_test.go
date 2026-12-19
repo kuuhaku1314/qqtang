@@ -132,7 +132,7 @@ func openInventoryKindLimitStore(t *testing.T, uin uint32, profile game.PlayerPr
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		store.Close()
 		t.Fatal(err)
 	}

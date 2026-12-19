@@ -15,15 +15,6 @@ type NativeScheduledPickup struct {
 	DueMS   uint32
 }
 
-// RemainingScheduledPickupCount is diagnostic stock accounting. Due times
-// never enter Observation; PolicySnapshot also removes the private schedule.
-func (engine *Engine) RemainingScheduledPickupCount() int {
-	if engine == nil {
-		return 0
-	}
-	return len(engine.scheduledPickups)
-}
-
 func ScheduledPickupsFromItems(seed uint32, items []mapdata.CompetitiveWallItem) ([]NativeScheduledPickup, error) {
 	if len(items) > 32 {
 		return nil, fmt.Errorf("native delayed supply has more than 32 item types")

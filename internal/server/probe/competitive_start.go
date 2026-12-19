@@ -340,7 +340,7 @@ type competitiveBossRewardInventory struct {
 
 func (server *Server) competitiveBossRewardItems(candidateID string, itemSeed uint32) (competitiveBossRewardInventory, error) {
 	configured := server.config.CompetitiveBossRewards[candidateID]
-	if _, err := buildCompetitiveBossRewardItems(candidateID, configured); err != nil {
+	if err := validateCompetitiveBossRewards(candidateID, configured); err != nil {
 		return competitiveBossRewardInventory{}, err
 	}
 	inventory := competitiveBossRewardInventory{
@@ -348,11 +348,7 @@ func (server *Server) competitiveBossRewardItems(candidateID string, itemSeed ui
 		OutfitItems: make([]game.BossItemInfo, 0, len(configured)),
 	}
 	for index, item := range configured {
-		chance := item.ChancePercent
-		if chance == 0 {
-			chance = 100
-		}
-		if chance < 100 && competitiveBossRewardRoll(itemSeed, candidateID, index, item.ItemID) >= uint32(chance) {
+		if item.ChancePercent != nil && competitiveBossRewardRoll(itemSeed, candidateID, index, item.ItemID) >= uint32(*item.ChancePercent) {
 			continue
 		}
 		wire := game.BossItemInfo{ItemID: item.ItemID, ItemCount: item.ItemCount, DropTime: item.DropTime}
@@ -376,42 +372,38 @@ func competitiveBossRewardRoll(itemSeed uint32, candidateID string, index int, i
 	return hash.Sum32() % 100
 }
 
-func buildCompetitiveBossRewardItems(candidateID string, configured []CompetitiveBossRewardConfig) (competitiveBossRewardInventory, error) {
-	inventory := competitiveBossRewardInventory{
-		NormalItems: make([]game.BossItemInfo, 0, len(configured)),
-		OutfitItems: make([]game.BossItemInfo, 0, len(configured)),
-	}
+func validateCompetitiveBossRewards(candidateID string, configured []CompetitiveBossRewardConfig) error {
+	var normal, outfits int
 	seen := make(map[uint32]struct{}, len(configured))
 	for index, item := range configured {
 		if item.ItemID == 0 || item.ItemCount == 0 {
-			return competitiveBossRewardInventory{}, fmt.Errorf("competitive Boss %q reward[%d] has invalid item/count %d/%d", candidateID, index, item.ItemID, item.ItemCount)
+			return fmt.Errorf("competitive Boss %q reward[%d] has invalid item/count %d/%d", candidateID, index, item.ItemID, item.ItemCount)
 		}
 		if _, duplicate := seen[item.ItemID]; duplicate {
-			return competitiveBossRewardInventory{}, fmt.Errorf("competitive Boss %q repeats reward scene ID %d", candidateID, item.ItemID)
+			return fmt.Errorf("competitive Boss %q repeats reward scene ID %d", candidateID, item.ItemID)
 		}
-		if item.ChancePercent > 100 {
-			return competitiveBossRewardInventory{}, fmt.Errorf("competitive Boss %q reward[%d] chance %d is outside 0..100", candidateID, index, item.ChancePercent)
+		if item.ChancePercent != nil && *item.ChancePercent > 100 {
+			return fmt.Errorf("competitive Boss %q reward[%d] chance %d is outside 0..100", candidateID, index, *item.ChancePercent)
 		}
 		_, nativeReward := sceneelement.NativeReward(sceneelement.ID(item.ItemID))
 		permanent := sceneelement.IsPermanentInventoryPickup(item.ItemID)
 		if !nativeReward && !permanent {
-			return competitiveBossRewardInventory{}, fmt.Errorf("competitive Boss %q reward scene ID %d has no proven native reward or permanent-item constructor", candidateID, item.ItemID)
+			return fmt.Errorf("competitive Boss %q reward scene ID %d has no proven native reward or permanent-item constructor", candidateID, item.ItemID)
 		}
 		seen[item.ItemID] = struct{}{}
-		wire := game.BossItemInfo{ItemID: item.ItemID, ItemCount: item.ItemCount, DropTime: item.DropTime}
+		if item.ChancePercent != nil && *item.ChancePercent == 0 {
+			continue
+		}
 		if permanent {
-			inventory.OutfitItems = append(inventory.OutfitItems, wire)
+			outfits++
 		} else {
-			inventory.NormalItems = append(inventory.NormalItems, wire)
+			normal++
 		}
 	}
-	if len(inventory.NormalItems) > game.CompetitiveBossMaxItems {
-		return competitiveBossRewardInventory{}, fmt.Errorf("competitive Boss %q normal reward count %d exceeds %d", candidateID, len(inventory.NormalItems), game.CompetitiveBossMaxItems)
+	if normal > game.CompetitiveBossMaxItems || outfits > game.CompetitiveBossMaxOutfits {
+		return fmt.Errorf("competitive Boss %q exceeds reward slots: %d normal, %d outfits", candidateID, normal, outfits)
 	}
-	if len(inventory.OutfitItems) > game.CompetitiveBossMaxOutfits {
-		return competitiveBossRewardInventory{}, fmt.Errorf("competitive Boss %q death reward count %d exceeds %d", candidateID, len(inventory.OutfitItems), game.CompetitiveBossMaxOutfits)
-	}
-	return inventory, nil
+	return nil
 }
 
 func (server *Server) competitiveBossStartData(activation competitiveMatchActivation, itemSeed uint32) (game.CreateNPCBoss, bool, error) {

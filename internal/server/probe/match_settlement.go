@@ -612,7 +612,7 @@ func (server *Server) commitCompetitiveSettlement(session *connectionSession, se
 		if serviceErr != nil {
 			return serviceErr
 		}
-		updated, progression, err = players.ApplyCompetitiveSettlement(context.Background(), session.UIN, session.Profile, application.CompetitiveSettlement{
+		updated, progression, err = players.ApplyCompetitiveSettlement(context.Background(), session.UIN, application.CompetitiveSettlement{
 			Result: settlement.Result, Points: pointEffects.FinalPoints, MoneyReward: settlement.MoneyReward,
 			CollectedItems: settlement.CollectedItems,
 		})
@@ -671,7 +671,7 @@ func (server *Server) commitAdventureSettlement(session *connectionSession, sett
 			return serviceErr
 		}
 		var progression game.ProgressionChange
-		updated, progression, err = players.ApplyAdventureSettlement(context.Background(), session.UIN, session.Profile, application.AdventureSettlement{
+		updated, progression, err = players.ApplyAdventureSettlement(context.Background(), session.UIN, application.AdventureSettlement{
 			Result: settlement.Result, AdventurePoints: settlement.AdventurePoints, CollectedItems: settlement.CollectedItems,
 		})
 		if err != nil {

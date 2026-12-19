@@ -61,6 +61,12 @@ func (item ItemInfo) Active() bool {
 	return item.NumOfItem > 0 && item.AvailPeriod > 0
 }
 
+// EquippedFor covers both role-specific loadouts and role-independent prepared items.
+// Collected items and learned books are owned but not equipped.
+func (item ItemInfo) EquippedFor(roleID byte) bool {
+	return item.Active() && item.ItemStatus == ItemStatusActive && (item.ItemRoleID == 0 || item.ItemRoleID == roleID)
+}
+
 func (item ItemInfo) AppendNetworkBinary(dst []byte) []byte {
 	start := len(dst)
 	dst = append(dst, make([]byte, ItemInfoBinarySize)...)

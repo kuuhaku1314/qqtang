@@ -21,7 +21,7 @@ func TestDirectedFriendRequestLifecycle(t *testing.T) {
 		profile := game.DefaultPlayerProfile()
 		profile.PlayerID = uint16(index + 1)
 		profile.Nickname = []string{"糖一", "糖二", "糖三"}[index]
-		if err := store.Save(ctx, uin, profile); err != nil {
+		if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 			t.Fatal(err)
 		}
 	}

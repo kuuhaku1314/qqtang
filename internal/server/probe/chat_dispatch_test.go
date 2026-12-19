@@ -225,7 +225,7 @@ func TestSmallBugleConsumesItemAndMarksBroadcast(t *testing.T) {
 	t.Cleanup(func() { _ = store.Close() })
 	server.playerStore = store
 	actor.Profile.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(game.SmallBugleItemID, 2)}
-	if err = store.Save(t.Context(), actorUIN, actor.Profile); err != nil {
+	if _, err := store.LoadOrCreate(t.Context(), actorUIN, actor.Profile); err != nil {
 		t.Fatal(err)
 	}
 

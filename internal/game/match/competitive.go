@@ -580,15 +580,6 @@ func (battle *CompetitiveBattle) UsesTreasureObjective() bool {
 	return battle.treasure != nil
 }
 
-func (battle *CompetitiveBattle) UsesTankBaseObjective() bool {
-	if battle == nil {
-		return false
-	}
-	battle.mu.Lock()
-	defer battle.mu.Unlock()
-	return battle.objective == CompetitiveObjectiveTankBase
-}
-
 // ConcludeDraw atomically closes an opposed-team round whose authoritative
 // server clock expired before any rule produced a winner. Boss/cooperative
 // rounds have their own success and failure boundaries and are never turned

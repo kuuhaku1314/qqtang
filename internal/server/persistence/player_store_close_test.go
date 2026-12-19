@@ -15,7 +15,7 @@ func TestPlayerStoreCloseCheckpointsWAL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Save(context.Background(), 1_000_001, game.DefaultPlayerProfile()); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), 1_000_001, game.DefaultPlayerProfile()); err != nil {
 		t.Fatal(err)
 	}
 	if err = store.Close(); err != nil {

@@ -56,7 +56,7 @@ func TestFindFriendReturnsOfflineProfileAfterStalePlayerListPrune(t *testing.T) 
 	friend.PlayerID = 2
 	friend.SectionID = 1
 	friend.Nickname = "糖二"
-	if err = store.Save(context.Background(), friendUIN, friend); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), friendUIN, friend); err != nil {
 		t.Fatal(err)
 	}
 
@@ -122,7 +122,7 @@ func TestPlayerListProjectsRemoteRoleLoadoutIntoExternalItems(t *testing.T) {
 	targetProfile.Inventory = []game.ItemInfo{
 		game.NewPermanentItemInfo(22, 1), game.NewPermanentItemInfo(12087, 1),
 	}
-	if err := store.Save(context.Background(), 1_000_001, targetProfile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), 1_000_001, targetProfile); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ApplyEquipmentChanges(context.Background(), 1_000_001, []equipment.Change{

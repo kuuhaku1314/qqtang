@@ -1,13 +1,13 @@
 package gm
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"qqtang/internal/configjson"
 	"qqtang/internal/game/itemcatalog"
 )
 
@@ -42,18 +42,12 @@ func WithItemImageAliases(configPath string) Option {
 		if strings.TrimSpace(configPath) == "" {
 			return nil
 		}
-		data, err := os.ReadFile(configPath)
-		if err != nil {
-			return fmt.Errorf("read GM item image aliases: %w", err)
-		}
 		var config itemImageAliasConfig
-		decoder := json.NewDecoder(strings.NewReader(string(data)))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&config); err != nil {
-			return fmt.Errorf("decode GM item image aliases: %w", err)
+		if err := configjson.Load(configPath, &config); err != nil {
+			return fmt.Errorf("load GM item image aliases: %w", err)
 		}
-		if config.SchemaVersion != 1 {
-			return fmt.Errorf("GM item image alias schema %d, want 1", config.SchemaVersion)
+		if config.Aliases == nil {
+			return fmt.Errorf("GM item image config requires an aliases array")
 		}
 		aliases := make(map[uint32]itemImageAlias, len(config.Aliases))
 		root, err := filepath.Abs(server.clientRoot)
@@ -61,7 +55,7 @@ func WithItemImageAliases(configPath string) Option {
 			return err
 		}
 		for index, entry := range config.Aliases {
-			if entry.ItemID == 0 || strings.TrimSpace(entry.Basis) == "" ||
+			if entry.ItemID == 0 ||
 				(entry.CanonicalItemID == 0) == (strings.TrimSpace(entry.RelativePath) == "") {
 				return fmt.Errorf("GM item image alias %d is incomplete", index)
 			}

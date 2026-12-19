@@ -117,41 +117,34 @@ const (
 	AssignKinAuthorityCommand      = 0x00C5
 	SetKinAuthorityCommand         = 0x00C6
 	SetKinBadgeCommand             = 0x00C7
-	// The v848/5.2 client sends and receives these two operations through
-	// 0x0140/0x0141. 0x00C9/0x00CA are retained as legacy request aliases for
-	// older captures; they are not the commands emitted by the shipped client.
-	LegacySetKinDeclarationCommand    = 0x00C9
-	LegacySetKinNotificationCommand   = 0x00CA
-	FetchKinTopCommand                = 0x00CB
-	SetKinDeclarationCommand          = 0x0140
-	SetKinNotificationCommand         = 0x0141
-	SetKinDeclarationResponseCommand  = SetKinDeclarationCommand
-	SetKinNotificationResponseCommand = SetKinNotificationCommand
-	RequestSparkCommand               = 0x0104
-	NotifySparkCommand                = 0x0105
-	AnswerSparkCommand                = 0x0106
-	MarriageInfoCommand               = 0x0107
-	ModifyLoveWordCommand             = 0x0108
-	DivorceCommand                    = 0x0109
-	StartWeddingCommand               = 0x010A
-	WeddingConfirmNotifyCommand       = 0x010B
-	AnswerWeddingCommand              = 0x010C
-	ChangeWeddingModeCommand          = 0x010D
-	ChangeWeddingModeNotifyCommand    = 0x010E
-	ChangeRoomTypeCommand             = 0x00D0
-	ChangeRoomTypeNotifyCommand       = 0x00D1
-	PlayerPetsCommand                 = 0x00D4
-	HandlePetCommand                  = 0x00D5
-	PlayerItemAddNotifyCommand        = 0x00D9
-	CombineForgeCommand               = 0x00CF
-	ShopBuyCommand                    = 0x0259
-	GetConfigFileCommand              = 0x0266
-	ShopListCommand                   = 0x035E
-	ForgeCommand                      = 0x0353
-	BreakEggCommand                   = 0x00FE
-	BackgroundListCommand             = 0x00FF
-	UseBackgroundCommand              = 0x0100
-	UseBackgroundNotifyCommand        = 0x0101
+	FetchKinTopCommand             = 0x00CB
+	SetKinDeclarationCommand       = 0x0140
+	SetKinNotificationCommand      = 0x0141
+	RequestSparkCommand            = 0x0104
+	NotifySparkCommand             = 0x0105
+	AnswerSparkCommand             = 0x0106
+	MarriageInfoCommand            = 0x0107
+	ModifyLoveWordCommand          = 0x0108
+	DivorceCommand                 = 0x0109
+	StartWeddingCommand            = 0x010A
+	WeddingConfirmNotifyCommand    = 0x010B
+	AnswerWeddingCommand           = 0x010C
+	ChangeWeddingModeCommand       = 0x010D
+	ChangeWeddingModeNotifyCommand = 0x010E
+	ChangeRoomTypeCommand          = 0x00D0
+	ChangeRoomTypeNotifyCommand    = 0x00D1
+	PlayerPetsCommand              = 0x00D4
+	HandlePetCommand               = 0x00D5
+	PlayerItemAddNotifyCommand     = 0x00D9
+	CombineForgeCommand            = 0x00CF
+	ShopBuyCommand                 = 0x0259
+	GetConfigFileCommand           = 0x0266
+	ShopListCommand                = 0x035E
+	ForgeCommand                   = 0x0353
+	BreakEggCommand                = 0x00FE
+	BackgroundListCommand          = 0x00FF
+	UseBackgroundCommand           = 0x0100
+	UseBackgroundNotifyCommand     = 0x0101
 
 	// Start-game response deliberately aliases the request command. Naming the
 	// alias here makes the shared wire ID explicit instead of looking like an
@@ -254,8 +247,6 @@ var commandDefinitions = [...]CommandDefinition{
 	{AssignKinAuthorityCommand, "assign_kin_authority", CommandFamilyKin, CommandBidirectional},
 	{SetKinAuthorityCommand, "set_kin_authority", CommandFamilyKin, CommandBidirectional},
 	{SetKinBadgeCommand, "set_kin_badge", CommandFamilyKin, CommandBidirectional},
-	{LegacySetKinDeclarationCommand, "set_kin_declaration_legacy", CommandFamilyKin, CommandBidirectional},
-	{LegacySetKinNotificationCommand, "set_kin_notification_legacy", CommandFamilyKin, CommandBidirectional},
 	{FetchKinTopCommand, "fetch_kin_top", CommandFamilyKin, CommandBidirectional},
 	{SetKinDeclarationCommand, "set_kin_declaration", CommandFamilyKin, CommandBidirectional},
 	{SetKinNotificationCommand, "set_kin_notification", CommandFamilyKin, CommandBidirectional},

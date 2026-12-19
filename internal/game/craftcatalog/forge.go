@@ -6,7 +6,6 @@ package craftcatalog
 import (
 	"bufio"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"qqtang/internal/configjson"
 	"qqtang/internal/protocol/game"
 )
 
@@ -297,28 +297,10 @@ func scanLegacyLines(data []byte, atEOF bool) (advance int, token []byte, err er
 }
 
 func loadForgeMaterialRules(path string) (map[uint16]MaterialRule, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("open avatar forge rules: %w", err)
-	}
-	defer file.Close()
-
 	var configured forgeRulesFile
-	decoder := json.NewDecoder(file)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&configured); err != nil {
-		return nil, fmt.Errorf("decode avatar forge rules: %w", err)
+	if err := configjson.Load(path, &configured); err != nil {
+		return nil, fmt.Errorf("load avatar forge rules: %w", err)
 	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		if err == nil {
-			return nil, fmt.Errorf("decode avatar forge rules: multiple JSON values")
-		}
-		return nil, fmt.Errorf("decode avatar forge rules: %w", err)
-	}
-	if configured.Version != 1 {
-		return nil, fmt.Errorf("avatar forge rules version %d, want 1", configured.Version)
-	}
-
 	rules := make(map[uint16]MaterialRule, len(configured.Materials))
 	for index, source := range configured.Materials {
 		field := fmt.Sprintf("materials[%d]", index)

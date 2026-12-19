@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"qqtang/internal/configjson"
 )
 
 const SchemaVersion = 3
@@ -171,15 +173,9 @@ func (settings Settings) BindIP() string {
 }
 
 func Load(path string) (Settings, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return Settings{}, fmt.Errorf("read network settings: %w", err)
-	}
 	var settings Settings
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&settings); err != nil {
-		return Settings{}, fmt.Errorf("decode network settings: %w", err)
+	if err := configjson.Load(path, &settings); err != nil {
+		return Settings{}, fmt.Errorf("load network settings: %w", err)
 	}
 	if err := settings.Validate(); err != nil {
 		return Settings{}, err

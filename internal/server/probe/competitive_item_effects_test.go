@@ -31,6 +31,10 @@ func TestCompetitivePointEffectsRequireEquippedMatchingRole(t *testing.T) {
 	if draw.FinalPoints != 105 || draw.WinMultiplier != 1 {
 		t.Fatalf("draw effects = %+v", draw)
 	}
+	profile.Inventory[1].ItemStatus = game.ItemStatusCollected
+	if got := server.applyCompetitiveItemPointEffects(profile, 7, game.GameResultDraw, 100); got.FinalPoints != 100 {
+		t.Fatalf("collected costume awarded points: %+v", got)
+	}
 }
 
 func TestPetRewardBonusesCoverAuthoritativeCurrencies(t *testing.T) {

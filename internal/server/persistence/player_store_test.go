@@ -3,11 +3,8 @@ package persistence
 import (
 	"bytes"
 	"context"
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -18,10 +15,6 @@ import (
 	"qqtang/internal/game/petcatalog"
 	"qqtang/internal/protocol/game"
 )
-
-// Historical migration fixtures are intentionally retained only as archived
-// regression documentation. The supported player database is the final schema.
-const currentPlayerStoreSchemaVersion = 0
 
 func TestPlayerStoreUsesPerAccountSaltAndVerifiesChallengeProof(t *testing.T) {
 	ctx := context.Background()
@@ -114,10 +107,10 @@ func TestSaveProfilesRollsBackWholeRoomBatch(t *testing.T) {
 	const secondUIN uint32 = 1_000_002
 	first := game.DefaultPlayerProfile()
 	first.GameInfo.Money = 10
-	if err = store.Save(ctx, firstUIN, first); err != nil {
+	if _, err := store.LoadOrCreate(ctx, firstUIN, first); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Save(ctx, secondUIN, game.DefaultPlayerProfile()); err != nil {
+	if _, err := store.LoadOrCreate(ctx, secondUIN, game.DefaultPlayerProfile()); err != nil {
 		t.Fatal(err)
 	}
 	if err = store.SetInventoryItem(ctx, secondUIN, game.NewPermanentItemInfo(uint16(itemeffect.PetSlotExpansion10ItemID), 1)); err != nil {
@@ -353,9 +346,8 @@ func TestKinLifecycleProjectsAuthoritativeMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	positionNames, titleErr := decodeKinAuthorityTitles(updatedKin.Title)
 	if updatedKin.Declaration != "欢迎加入糖家族" || updatedKin.Notification != "今晚八点集合" ||
-		titleErr != nil || !reflect.DeepEqual(positionNames, []string{"掌门", "元老", "堂主", "护法", "弟子"}) {
+		updatedKin.Title != "掌门\x07元老\x07堂主\x07护法\x07弟子\x07" {
 		t.Fatalf("persisted kin texts = declaration %q, notification %q", updatedKin.Declaration, updatedKin.Notification)
 	}
 	if err := store.ApplyToKin(ctx, 1_000_003, kin.Index); err != nil {
@@ -400,66 +392,14 @@ func TestKinAuthorityTitleStoresLogicalEditorNames(t *testing.T) {
 	if got := DefaultKinAuthorityTitle(); got != want {
 		t.Fatalf("default logical authority title = %q, want %q", got, want)
 	}
-	legacy := "5 12 5 族长 10 5 长老 8 5 堂主 6 5 护法 4 5 弟子 "
-	got, err := normalizeKinAuthorityTitle(legacy)
+	got, err := normalizeKinAuthorityTitle(strings.TrimSuffix(want, "\x07"))
 	if err != nil || got != want {
-		t.Fatalf("normalize schema-18 authority title = %q, %v", got, err)
+		t.Fatalf("logical authority title = %q, %v", got, err)
 	}
-	schema20 := "5 12 4 族长10 4 长老8 4 堂主6 4 护法4 4 弟子"
-	got, err = normalizeKinAuthorityTitle(schema20)
-	if err != nil || got != want {
-		t.Fatalf("normalize schema-20 authority title = %q, %v", got, err)
-	}
-	positions, err := decodeKinAuthorityTitles(got)
-	if err != nil || !reflect.DeepEqual(positions, defaultKinAuthorityTitles) {
-		t.Fatalf("decode logical authority title = %v, %v", positions, err)
-	}
-}
-
-func TestPlayerStoreMigratesSchema20ASCIIKinAuthorityTitles(t *testing.T) {
-	t.Skip("historical migration removed; the player database is already on the final schema")
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "players.sqlite")
-	store, err := OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const uin uint32 = 1_000_001
-	profile := game.DefaultPlayerProfile()
-	profile.Inventory = append(profile.Inventory, game.NewPermanentItemInfo(KinSuperAllianceBookItemID, 1))
-	if err := store.Save(ctx, uin, profile); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	kin, err := store.CreateKin(ctx, uin, "二十版家族", "", 0x10, 1)
-	if err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	const schema20Title = "5 12 4 族长10 4 长老8 4 堂主6 4 护法4 4 弟子"
-	if _, err := store.db.ExecContext(ctx, `UPDATE kin_families SET title = ? WHERE kin_index = ?`, schema20Title, kin.Index); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.ExecContext(ctx, `UPDATE schema_version SET version = 20`); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err = OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	migrated, err := store.LoadKin(ctx, kin.Index)
-	if err != nil || migrated.Title != DefaultKinAuthorityTitle() {
-		t.Fatalf("schema-20 title migration = %q, %v", migrated.Title, err)
-	}
-	var version int
-	if err := store.db.QueryRowContext(ctx, `SELECT version FROM schema_version`).Scan(&version); err != nil || version != currentPlayerStoreSchemaVersion {
-		t.Fatalf("migrated schema version = %d, %v", version, err)
+	for _, title := range []string{"单名", "族长\x07\x07堂主\x07护法\x07弟子", "超过五个汉字\x07长老\x07堂主\x07护法\x07弟子"} {
+		if _, err := normalizeKinAuthorityTitle(title); err == nil {
+			t.Errorf("accepted %q", title)
+		}
 	}
 }
 
@@ -522,7 +462,7 @@ func TestKinCreationRequiresFullAllianceBookQuantity(t *testing.T) {
 	const uin uint32 = 1_000_001
 	profile := game.DefaultPlayerProfile()
 	profile.Inventory = append(profile.Inventory, game.NewPermanentItemInfo(KinAllianceBookItemID, KinAllianceBookRequired-1))
-	if err := store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.CreateKin(ctx, uin, "数量不足", "", 0, 1); !errors.Is(err, ErrKinCreationItemMissing) {
@@ -555,7 +495,7 @@ func TestPurchaseInventoryItemDeductsAndGrantsAtomically(t *testing.T) {
 	const uin uint32 = 1_000_001
 	profile := game.DefaultPlayerProfile()
 	profile.GameInfo.Money = 2500
-	if err := store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	purchased, err := store.PurchaseInventoryItem(ctx, uin, game.NewPermanentItemInfo(2067, 1), 1000, false)
@@ -600,7 +540,7 @@ func TestDeletePetClearsEquippedPetReferenceAtomically(t *testing.T) {
 	defer store.Close()
 	const uin uint32 = 1_000_001
 	profile := game.DefaultPlayerProfile()
-	if err := store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	pet, err := store.GrantPet(ctx, uin, 25_001, "普通的酷比")
@@ -646,7 +586,7 @@ func TestPetCardAndSkillBookTransactions(t *testing.T) {
 		game.NewPermanentItemInfo(27001, 1),
 		game.NewPermanentItemInfo(27011, 1),
 	}
-	if err := store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 
@@ -731,7 +671,7 @@ func TestPetSlotExpansionControlsAccountCapacity(t *testing.T) {
 	}
 	defer store.Close()
 	const uin uint32 = 1_000_001
-	if err := store.Save(ctx, uin, game.DefaultPlayerProfile()); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, game.DefaultPlayerProfile()); err != nil {
 		t.Fatal(err)
 	}
 	for index := 0; index < game.PlayerPetsBaseCapacity; index++ {
@@ -805,7 +745,7 @@ func TestFeedPetAppliesOriginalAxesAndLevelsAtomically(t *testing.T) {
 	const uin uint32 = 1_000_001
 	profile := game.DefaultPlayerProfile()
 	profile.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(26002, 2)}
-	if err := store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	pet, err := store.GrantPet(ctx, uin, 25001, "普通的酷比")
@@ -897,305 +837,6 @@ func TestPlayerStoreTransfersOwnedItemBetweenRoleLoadouts(t *testing.T) {
 	}
 }
 
-func TestPlayerStoreMigratesSharedLoadoutToLastEquippedRole(t *testing.T) {
-	t.Skip("historical migration removed; the player database is already on the final schema")
-	path := filepath.Join(t.TempDir(), "players.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profileJSON, err := json.Marshal(game.DefaultPlayerProfile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`CREATE TABLE schema_version (version INTEGER NOT NULL)`,
-		`INSERT INTO schema_version(version) VALUES(6)`,
-		`CREATE TABLE local_players (uin INTEGER PRIMARY KEY, profile_json TEXT NOT NULL, created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL)`,
-		`CREATE TABLE player_loadouts (uin INTEGER NOT NULL, role_id INTEGER NOT NULL, slot TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (uin, role_id, slot))`,
-	} {
-		if _, err := db.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := db.Exec(`INSERT INTO local_players VALUES(1000001, ?, 'before', 'before')`, string(profileJSON)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO player_loadouts VALUES
-		(1000001, 7, 'namecard_bound', 12503),
-		(1000001, 9, 'namecard_bound', 12503)`); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	store, err := OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	assignments, err := store.LoadEquipment(context.Background(), 1_000_001)
-	if err != nil || len(assignments) != 1 || assignments[0].RoleID != 9 || assignments[0].ItemID != 12503 {
-		t.Fatalf("migrated assignments = %+v, %v", assignments, err)
-	}
-	if _, err := store.db.Exec(`INSERT INTO player_loadouts VALUES(1000001, 7, 'namecard_bound', 12503)`); err == nil {
-		t.Fatal("schema accepted a second role for the same inventory item")
-	}
-}
-
-func TestPlayerStoreMigrationRemovesPersistedSelectedRole(t *testing.T) {
-	t.Skip("historical migration removed; the player database is already on the final schema")
-	path := filepath.Join(t.TempDir(), "players.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile := game.DefaultPlayerProfile()
-	profile.GameInfo.RoleID = 23
-	profileJSON, err := json.Marshal(profile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`CREATE TABLE schema_version (version INTEGER NOT NULL)`,
-		`INSERT INTO schema_version(version) VALUES(8)`,
-		`CREATE TABLE local_players (uin INTEGER PRIMARY KEY, profile_json TEXT NOT NULL, created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL)`,
-	} {
-		if _, err := db.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := db.Exec(`INSERT INTO local_players VALUES(1000001, ?, 'before', 'before')`, string(profileJSON)); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	store, err := OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	var encoded string
-	if err := store.db.QueryRow(`SELECT profile_json FROM local_players WHERE uin = 1000001`).Scan(&encoded); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(encoded, `"role_id"`) {
-		t.Fatalf("persisted selected role survived migration: %s", encoded)
-	}
-	loaded, err := store.Load(context.Background(), 1_000_001)
-	if err != nil || loaded.GameInfo.RoleID != 0 {
-		t.Fatalf("loaded selected role = %d, %v", loaded.GameInfo.RoleID, err)
-	}
-}
-
-func TestPlayerStoreMigratesLegacyJSONInventoryToTypedTable(t *testing.T) {
-	t.Skip("historical migration removed; the player database is already on the final schema")
-	path := filepath.Join(t.TempDir(), "players.sqlite")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`CREATE TABLE schema_version (version INTEGER NOT NULL)`,
-		`INSERT INTO schema_version(version) VALUES(1)`,
-		`CREATE TABLE local_players (uin INTEGER PRIMARY KEY, profile_json TEXT NOT NULL, created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL)`,
-	} {
-		if _, err := db.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-	legacy := game.DefaultPlayerProfile()
-	legacy.Inventory = []game.ItemInfo{{ItemID: game.SinglePlayerAdventureCardItemID, NumOfItem: 7}}
-	encoded, err := json.Marshal(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO local_players(uin, profile_json, created_utc, updated_utc) VALUES(1000001, ?, 'before', 'before')`, string(encoded)); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	store, err := OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	profile, err := store.Load(context.Background(), 1_000_001)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(profile.Inventory) != 1 || profile.Inventory[0] != game.NewPermanentItemInfo(game.SinglePlayerAdventureCardItemID, 7) {
-		t.Fatalf("migrated inventory = %+v", profile.Inventory)
-	}
-	var version int
-	if err := store.db.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil || version != currentPlayerStoreSchemaVersion {
-		t.Fatalf("schema version = %d, err=%v", version, err)
-	}
-}
-
-func TestPlayerStoreMigratesReversedDefaultKinFlag(t *testing.T) {
-	t.Skip("historical migration removed; the player database is already on the final schema")
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "players.sqlite")
-	store, err := OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile := game.DefaultPlayerProfile()
-	profile.Inventory = append(profile.Inventory, game.NewPermanentItemInfo(KinSuperAllianceBookItemID, 1))
-	if err := store.Save(ctx, 1_000_001, profile); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	kin, err := store.CreateKin(ctx, 1_000_001, "迁移家族", "", 0, 1)
-	if err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`UPDATE kin_families SET flag_id = X'0000000100000000' WHERE kin_index = ?`, kin.Index); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`UPDATE schema_version SET version = 15`); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	store, err = OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	migrated, err := store.LoadKin(ctx, kin.Index)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if migrated.FlagID != defaultKinFlagID() || migrated.FlagID.Index() != 0 || migrated.FlagID.FlagID() != defaultKinBadgeID {
-		t.Fatalf("migrated KINFLAGID = % X (index=%d flag=%d)", migrated.FlagID, migrated.FlagID.Index(), migrated.FlagID.FlagID())
-	}
-}
-
-func TestPlayerStoreMigratesNativeKinAuthorityAndCapacityContract(t *testing.T) {
-	t.Skip("historical migration removed; the player database is already on the final schema")
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "players.sqlite")
-	store, err := OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for index, uin := range []uint32{1_000_001, 1_000_002} {
-		profile := game.DefaultPlayerProfile()
-		profile.PlayerID = uint16(index + 1)
-		if index == 0 {
-			profile.Inventory = append(profile.Inventory, game.NewPermanentItemInfo(KinSuperAllianceBookItemID, 1))
-		}
-		if err := store.Save(ctx, uin, profile); err != nil {
-			store.Close()
-			t.Fatal(err)
-		}
-	}
-	kin, err := store.CreateKin(ctx, 1_000_001, "旧职位家族", "", 0x10, 1)
-	if err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if err := store.ApplyToKin(ctx, 1_000_002, kin.Index); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if err := store.AcceptKinApplication(ctx, 1_000_001, 1_000_002, kin.Index); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`UPDATE kin_families SET status = 16, title = '' WHERE kin_index = ?`, kin.Index); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`UPDATE kin_members SET grade = 1, authority_id = CASE WHEN uin = 1000001 THEN 2 ELSE 0 END WHERE kin_index = ?`, kin.Index); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`UPDATE schema_version SET version = 16`); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	store, err = OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	migrated, err := store.LoadKin(ctx, kin.Index)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if KinMemberCapacity(migrated.Status) != KinDefaultMemberCapacity || migrated.Title != DefaultKinAuthorityTitle() {
-		t.Fatalf("migrated kin base = %+v", migrated)
-	}
-	members, err := store.ListKinMembers(ctx, kin.Index)
-	if err != nil || len(members) != 2 {
-		t.Fatalf("migrated members = %+v, err=%v", members, err)
-	}
-	if members[0].UIN != 1_000_001 || members[0].AuthorityID != KinAuthorityOwner || members[0].Grade != KinAuthorityOwner ||
-		members[1].UIN != 1_000_002 || members[1].AuthorityID != KinAuthorityMember || members[1].Grade != KinAuthorityMember {
-		t.Fatalf("migrated member grades = %+v", members)
-	}
-	if err := store.DismissKin(ctx, 1_000_001, kin.Index); err != nil {
-		t.Fatalf("dismiss migrated kin: %v", err)
-	}
-}
-
-func TestPlayerStoreMigratesLegacyPermanentPeriodForShopQuantity(t *testing.T) {
-	t.Skip("historical migration removed; the player database is already on the final schema")
-	path := filepath.Join(t.TempDir(), "players.sqlite")
-	store, err := OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile := game.DefaultPlayerProfile()
-	if err := store.Save(context.Background(), 1_000_001, profile); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`INSERT INTO player_inventory(
-		uin, item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
-	) VALUES(1000001, 20043, 500, 0, 0, 0, 0, 1234, 2147483647)`); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`UPDATE schema_version SET version = 9`); err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	store, err = OpenPlayerStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	item, found, err := store.InventoryItem(context.Background(), 1_000_001, 20043)
-	if err != nil || !found {
-		t.Fatalf("migrated item found=%t err=%v", found, err)
-	}
-	if item.NumOfItem != 500 || item.BuyTime != 0 || item.AvailPeriod != game.LocalPermanentAvailablePeriod {
-		t.Fatalf("migrated permanent item = %+v", item)
-	}
-}
-
 func TestPlayerStoreGMAccountAndInventoryOperations(t *testing.T) {
 	ctx := context.Background()
 	store, err := OpenPlayerStore(filepath.Join(t.TempDir(), "players.sqlite"))
@@ -1206,7 +847,7 @@ func TestPlayerStoreGMAccountAndInventoryOperations(t *testing.T) {
 	for _, uin := range []uint32{1_000_002, 1_000_001} {
 		profile := game.DefaultPlayerProfile()
 		profile.PlayerID = uint16(uin - 1_000_000)
-		if err := store.Save(ctx, uin, profile); err != nil {
+		if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1237,58 +878,50 @@ func TestPlayerStoreGMAccountAndInventoryOperations(t *testing.T) {
 	}
 }
 
-func TestReconcileLearnedRecipesIndexesStatusFourBooks(t *testing.T) {
-	ctx := context.Background()
+func TestCombineUsesOwnedBookStatus(t *testing.T) {
+	ctx := t.Context()
 	store, err := OpenPlayerStore(filepath.Join(t.TempDir(), "players.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	const (
-		uin       = uint32(1_000_001)
-		bookID    = uint16(24_050)
-		productID = uint16(20_050)
-	)
-	profile := game.DefaultPlayerProfile()
-	book := game.NewPermanentItemInfo(bookID, 1)
+	const uin = 1000001
+	recipe := craftcatalog.CombineRecipe{
+		BookItemID: 24050, ProductItemID: 20050,
+		Materials: []craftcatalog.CombineMaterial{{ItemID: 30001, Quantity: 1}},
+	}
+	seed := game.DefaultPlayerProfile()
+	book := game.NewPermanentItemInfo(recipe.BookItemID, 1)
+	seed.Inventory = []game.ItemInfo{book, game.NewPermanentItemInfo(30001, 3)}
+	if _, err := store.LoadOrCreate(ctx, uin, seed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ApplyCombineRecipe(ctx, uin, recipe); !errors.Is(err, ErrRecipeNotLearned) {
+		t.Fatalf("unlearned book: %v", err)
+	}
 	book.ItemStatus = game.ItemStatusLearnedRecipe
-	profile.Inventory = []game.ItemInfo{book}
-	if err := store.Save(ctx, uin, profile); err != nil {
-		t.Fatal(err)
-	}
-	catalog := &craftcatalog.CombineCatalog{
-		Version: 110,
-		Recipes: []craftcatalog.CombineRecipe{{
-			Category: "工具", Name: "医疗包", BookItemID: bookID, ProductItemID: productID,
-			Materials: []craftcatalog.CombineMaterial{{ItemID: 30_001, Name: "材料", Quantity: 1}},
-		}},
-	}
-	if err := store.ReconcileLearnedRecipes(ctx, uin, catalog); err != nil {
-		t.Fatal(err)
-	}
-	var indexedBook uint16
-	if err := store.db.QueryRowContext(ctx,
-		`SELECT book_item_id FROM player_recipes WHERE uin = ? AND product_item_id = ?`, uin, productID,
-	).Scan(&indexedBook); err != nil {
-		t.Fatal(err)
-	}
-	if indexedBook != bookID {
-		t.Fatalf("indexed book = %d, want %d", indexedBook, bookID)
-	}
-	book.ItemStatus = 0
 	if err := store.SetInventoryItem(ctx, uin, book); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ReconcileLearnedRecipes(ctx, uin, catalog); err != nil {
+	if _, err := store.ApplyCombineRecipe(ctx, uin, recipe); err != nil {
 		t.Fatal(err)
 	}
-	var count int
-	if err := store.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM player_recipes WHERE uin = ? AND product_item_id = ?`, uin, productID,
-	).Scan(&count); err != nil {
+	book.ItemStatus = game.ItemStatusAvailable
+	if err := store.SetInventoryItem(ctx, uin, book); err != nil {
 		t.Fatal(err)
 	}
-	if count != 0 {
-		t.Fatalf("stale learned recipe count = %d", count)
+	if _, err := store.ApplyCombineRecipe(ctx, uin, recipe); !errors.Is(err, ErrRecipeNotLearned) {
+		t.Fatalf("stale learned state granted a product: %v", err)
+	}
+	if _, err := store.LearnCombineRecipe(ctx, uin, recipe); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ApplyCombineRecipe(ctx, uin, recipe); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[uint16]uint32{30001: 1, recipe.ProductItemID: 2} {
+		if got, ok, err := store.InventoryItem(ctx, uin, id); err != nil || !ok || got.NumOfItem != want {
+			t.Fatalf("item %d: %+v, %v", id, got, err)
+		}
 	}
 }

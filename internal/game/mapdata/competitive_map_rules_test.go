@@ -18,7 +18,8 @@ func TestMapTransformationRulesDefaultEnabledAndExplicitFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, contents := range []string{
-		`{"schema_version":1,"maps":[]}`,
+		`{"maps":[]}`,
+		`{"schema_version":2,"maps":[]}`,
 		`{"schema_version":1,"maps":[{"map_id":211,"map_name":"景阳岗"},{"map_id":212,"transformation_items_enabled":true}]}`,
 	} {
 		if err := catalog.applyCompetitiveMapRules(strings.NewReader(contents)); err != nil {
@@ -40,7 +41,7 @@ func TestMapTransformationRulesDefaultEnabledAndExplicitFalse(t *testing.T) {
 
 func TestMapTransformationRulesRejectInvalidFileWithoutPartialMutation(t *testing.T) {
 	for _, contents := range []string{
-		`{"schema_version":2,"maps":[]}`,
+		`{}`, `null`, `{"maps":null}`,
 		`{"schema_version":1,"maps":[{"map_id":211,"transformation_items_enabled":"false"}]}`,
 		`{"schema_version":1,"maps":[{"map_id":211,"transformation_items_enabled":false},{"map_id":999999}]}`,
 		`{"schema_version":1,"maps":[{"map_id":211},{"map_id":211}]}`,

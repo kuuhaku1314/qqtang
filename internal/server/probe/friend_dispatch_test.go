@@ -40,10 +40,10 @@ func TestFriendDispatcherReturnsCanonicalFixedList(t *testing.T) {
 
 	const ownerUIN uint32 = 1_000_001
 	const friendUIN uint32 = 1_000_002
-	if err := store.Save(context.Background(), ownerUIN, game.DefaultPlayerProfile()); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), ownerUIN, game.DefaultPlayerProfile()); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(context.Background(), friendUIN, game.DefaultPlayerProfile()); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), friendUIN, game.DefaultPlayerProfile()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.RequestFriend(context.Background(), ownerUIN, friendUIN, "hello"); err != nil {
@@ -80,7 +80,7 @@ func TestFriendProjectionUsesLiveSelectedRole(t *testing.T) {
 	profile := game.DefaultPlayerProfile()
 	profile.GameInfo.RoleID = 0 // selected role is intentionally not durable
 	profile.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(22, 1)}
-	if err := store.Save(context.Background(), friendUIN, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), friendUIN, profile); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ApplyEquipmentChanges(context.Background(), friendUIN, []equipment.Change{{
@@ -118,10 +118,10 @@ func TestFriendSessionRestoreHydratesDurableFriendWithoutWaitingForPresenceEdge(
 	ownerProfile := game.DefaultPlayerProfile()
 	friendProfile := game.DefaultPlayerProfile()
 	friendProfile.Nickname = "糖二"
-	if err := store.Save(context.Background(), ownerUIN, ownerProfile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), ownerUIN, ownerProfile); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(context.Background(), friendUIN, friendProfile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), friendUIN, friendProfile); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.RequestFriend(context.Background(), ownerUIN, friendUIN, "hello"); err != nil {
@@ -194,10 +194,10 @@ func TestCompactAddFriendRequestDeliversNativeRequestToTarget(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	server.playerStore = store
-	if err = store.Save(context.Background(), requesterUIN, requester.Profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), requesterUIN, requester.Profile); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Save(context.Background(), targetUIN, target.Profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), targetUIN, target.Profile); err != nil {
 		t.Fatal(err)
 	}
 

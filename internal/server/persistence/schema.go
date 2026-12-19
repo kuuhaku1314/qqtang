@@ -5,23 +5,15 @@ import (
 	"fmt"
 )
 
-// normalize ensures that a new database has the final player-store schema.
-// Existing player databases are already on this schema, so startup no longer
-// carries or executes historical data migrations.
-func (store *PlayerStore) normalize(ctx context.Context) error {
-	for _, statement := range []string{
-		`PRAGMA journal_mode = WAL`,
-		`PRAGMA foreign_keys = ON`,
-		`PRAGMA busy_timeout = 5000`,
-	} {
-		if _, err := store.db.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("configure SQLite player store: %w", err)
-		}
+// initSchema creates the current tables and indexes without rewriting existing data.
+func (store *PlayerStore) initSchema(ctx context.Context) error {
+	if _, err := store.db.ExecContext(ctx, `PRAGMA journal_mode = WAL`); err != nil {
+		return fmt.Errorf("configure SQLite player store: %w", err)
 	}
 
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin SQLite player-store normalization: %w", err)
+		return fmt.Errorf("begin SQLite player schema initialization: %w", err)
 	}
 	defer tx.Rollback()
 
@@ -80,13 +72,6 @@ func (store *PlayerStore) normalize(ctx context.Context) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS player_pets_uin ON player_pets(uin, pet_id)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS player_pets_one_active ON player_pets(uin) WHERE state = 1`,
-		`CREATE TABLE IF NOT EXISTS player_recipes (
-			uin INTEGER NOT NULL REFERENCES local_players(uin) ON DELETE CASCADE,
-			book_item_id INTEGER NOT NULL CHECK (book_item_id > 0 AND book_item_id <= 65535),
-			product_item_id INTEGER NOT NULL CHECK (product_item_id > 0 AND product_item_id <= 65535),
-			learned_utc TEXT NOT NULL,
-			PRIMARY KEY (uin, product_item_id)
-		)`,
 		`CREATE TABLE IF NOT EXISTS kin_families (
 			kin_index INTEGER PRIMARY KEY AUTOINCREMENT CHECK (kin_index > 0 AND kin_index <= 4294967295),
 			owner_uin INTEGER NOT NULL REFERENCES local_players(uin) ON DELETE RESTRICT,
@@ -182,15 +167,14 @@ func (store *PlayerStore) normalize(ctx context.Context) error {
 			CHECK (requester_uin <> target_uin)
 		)`,
 		`CREATE INDEX IF NOT EXISTS friend_requests_target ON friend_requests(target_uin, requester_uin)`,
-		`DROP TABLE IF EXISTS schema_version`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("normalize SQLite player store: %w", err)
+			return fmt.Errorf("initialize SQLite player schema: %w", err)
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit SQLite player-store normalization: %w", err)
+		return fmt.Errorf("commit SQLite player schema initialization: %w", err)
 	}
 	return nil
 }

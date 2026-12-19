@@ -20,7 +20,7 @@ func TestPasswordProtectedChatRoomCreationKeepsNormalBackgroundPanel(t *testing.
 	}
 	defer store.Close()
 	profile := game.DefaultPlayerProfile()
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 
@@ -50,7 +50,7 @@ func TestChatRoomWithoutPasswordAlsoKeepsNormalBackgroundPanel(t *testing.T) {
 	}
 	defer store.Close()
 	profile := game.DefaultPlayerProfile()
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 
@@ -71,7 +71,7 @@ func TestCompetitiveRoomCreationDoesNotProjectWeddingMode(t *testing.T) {
 	}
 	defer store.Close()
 	profile := game.DefaultPlayerProfile()
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 

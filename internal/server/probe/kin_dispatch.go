@@ -214,8 +214,8 @@ func (server *Server) handleKinMessage(session *connectionSession, connectionID 
 		return protocolMessageResult{handled: true, response: response, result: kinDispatchResult("authority", operationErr)}
 
 	case game.UpdateKinTitleCommand, game.SetKinAuthorityCommand,
-		game.LegacySetKinDeclarationCommand, game.SetKinDeclarationCommand,
-		game.LegacySetKinNotificationCommand, game.SetKinNotificationCommand:
+		game.SetKinDeclarationCommand,
+		game.SetKinNotificationCommand:
 		return server.handleKinTextMessage(session, connectionID, data, inspection.Command)
 
 	case game.SetKinBadgeCommand:
@@ -363,9 +363,9 @@ func (server *Server) handleKinTextMessage(session *connectionSession, connectio
 		request, err = game.DecodeLocalUpdateKinTitleRequest(data)
 	case game.SetKinAuthorityCommand:
 		request, err = game.DecodeLocalSetKinAuthorityRequest(data)
-	case game.LegacySetKinDeclarationCommand, game.SetKinDeclarationCommand:
+	case game.SetKinDeclarationCommand:
 		request, err = game.DecodeLocalSetKinDeclarationRequest(data)
-	case game.LegacySetKinNotificationCommand, game.SetKinNotificationCommand:
+	case game.SetKinNotificationCommand:
 		request, err = game.DecodeLocalSetKinNotificationRequest(data)
 	}
 	if err != nil {
@@ -375,9 +375,9 @@ func (server *Server) handleKinTextMessage(session *connectionSession, connectio
 	switch command {
 	case game.UpdateKinTitleCommand, game.SetKinAuthorityCommand:
 		_, operationErr = server.playerStore.SetKinTitle(context.Background(), request.UIN, request.KinIndex, request.Text)
-	case game.LegacySetKinDeclarationCommand, game.SetKinDeclarationCommand:
+	case game.SetKinDeclarationCommand:
 		_, operationErr = server.playerStore.SetKinDeclaration(context.Background(), request.UIN, request.KinIndex, request.Text)
-	case game.LegacySetKinNotificationCommand, game.SetKinNotificationCommand:
+	case game.SetKinNotificationCommand:
 		_, operationErr = server.playerStore.SetKinNotification(context.Background(), request.UIN, request.KinIndex, request.Text)
 	}
 	resultID, reason := kinResult(operationErr)
@@ -386,7 +386,7 @@ func (server *Server) handleKinTextMessage(session *connectionSession, connectio
 		return server.rejectedKin(connectionID, command, responseErr)
 	}
 	result := protocolMessageResult{handled: true, response: response, result: kinDispatchResult("text", operationErr)}
-	if (command == game.LegacySetKinNotificationCommand || command == game.SetKinNotificationCommand) && operationErr == nil {
+	if command == game.SetKinNotificationCommand && operationErr == nil {
 		event := game.KinEventNotification{
 			EventType:   game.KinEventNotificationUpdateAnnouncement,
 			KinIndex:    request.KinIndex,

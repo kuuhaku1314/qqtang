@@ -40,7 +40,7 @@ func TestPlayerServiceSerializesAdministrativeWritesAndLoadWithSettlement(t *tes
 	defer store.Close()
 	const uin uint32 = 1_000_001
 	profile := game.DefaultPlayerProfile()
-	if err = store.Save(t.Context(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(t.Context(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	repository := &playerSerializationBarrier{
@@ -146,12 +146,12 @@ func TestPlayerServiceRunsAssetLifecycleWithoutClient(t *testing.T) {
 	if purchased.Status != PurchaseSuccess || purchased.BalanceLeft != 4000 || len(purchased.Profile.Inventory) != 1 {
 		t.Fatalf("unexpected sugar purchase result: %+v", purchased)
 	}
-	profile, err = service.UpdateItemStatuses(ctx, 1000001, purchased.Profile.GameInfo.RoleID, purchased.Profile,
+	profile, err = service.UpdateItemStatuses(ctx, 1000001, purchased.Profile.GameInfo.RoleID,
 		[]game.ItemStatusChange{{ItemID: 20043, NewStatus: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, remaining, err := service.ConsumePreparedItem(ctx, 1000001, profile.GameInfo.RoleID, profile, 20043)
+	profile, remaining, err := service.ConsumePreparedItem(ctx, 1000001, profile.GameInfo.RoleID, 20043)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestPlayerServiceRunsAssetLifecycleWithoutClient(t *testing.T) {
 		t.Fatalf("pet lifecycle mismatch pets=%+v err=%v", pets, err)
 	}
 
-	settled, progression, err := service.ApplyAdventureSettlement(ctx, 1000001, profile, AdventureSettlement{
+	settled, progression, err := service.ApplyAdventureSettlement(ctx, 1000001, AdventureSettlement{
 		Result: game.GameResultWin, AdventurePoints: 110, CollectedItems: map[uint32]uint32{30067: 3},
 	})
 	if err != nil {
@@ -202,7 +202,7 @@ func TestPlayerServiceReportsInventoryKindLimitForShop(t *testing.T) {
 	for itemID := uint16(1_000); len(profile.Inventory) < game.MaxItemInfoCount; itemID++ {
 		profile.Inventory = append(profile.Inventory, game.NewPermanentItemInfo(itemID, 1))
 	}
-	if err = store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	service, err := NewPlayerService(store, nil)
@@ -244,7 +244,7 @@ func TestPlayerServiceCommitsCompetitiveRoomAsOneBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, uin := range []uint32{1_000_001, 1_000_002} {
-		if err = store.Save(ctx, uin, game.DefaultPlayerProfile()); err != nil {
+		if _, err := store.LoadOrCreate(ctx, uin, game.DefaultPlayerProfile()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -297,7 +297,7 @@ func TestPlayerServiceStatusUpdateDoesNotOverwriteANewerShopPurchase(t *testing.
 	if err != nil || purchased.Status != PurchaseSuccess {
 		t.Fatalf("purchase = %+v, %v", purchased, err)
 	}
-	if _, err = service.UpdateItemStatuses(ctx, 1000001, stale.GameInfo.RoleID, stale,
+	if _, err = service.UpdateItemStatuses(ctx, 1000001, stale.GameInfo.RoleID,
 		[]game.ItemStatusChange{{ItemID: 20044, NewStatus: 1}}); err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +346,7 @@ func TestPlayerServicePersistsRoleEnabledFunctionalItemProjection(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err = service.UpdateItemStatuses(ctx, uin, 13, profile, []game.ItemStatusChange{{
+	profile, err = service.UpdateItemStatuses(ctx, uin, 13, []game.ItemStatusChange{{
 		ItemID: 467, NewStatus: game.ItemStatusActive, NewRoleID: 13,
 	}})
 	if err != nil {
@@ -356,7 +356,7 @@ func TestPlayerServicePersistsRoleEnabledFunctionalItemProjection(t *testing.T) 
 		profile.Inventory[1].ItemStatus != game.ItemStatusActive || profile.Inventory[1].ItemRoleID != 13 {
 		t.Fatalf("functional item projection = %+v", profile.Inventory)
 	}
-	profile, err = service.UpdateItemStatuses(ctx, uin, 13, profile, []game.ItemStatusChange{
+	profile, err = service.UpdateItemStatuses(ctx, uin, 13, []game.ItemStatusChange{
 		{ItemID: 467, NewStatus: game.ItemStatusAvailable, NewRoleID: 0},
 		{ItemID: 468, NewStatus: game.ItemStatusActive, NewRoleID: 13},
 	})
@@ -380,92 +380,68 @@ func TestPlayerServicePersistsRoleEnabledFunctionalItemProjection(t *testing.T) 
 	}
 }
 
-func TestPlayerServiceReconcilesLegacyActivePlatformEffect(t *testing.T) {
-	ctx := context.Background()
-	newCatalog := func(t *testing.T) *equipment.Catalog {
-		t.Helper()
-		catalog, err := equipment.NewCatalog([]itemcatalog.Entry{
-			{ID: 467, RegistryCategory: "platform", Name: "贝氏弯刀"},
-			{ID: 468, RegistryCategory: "platform", Name: "少林金刚脚"},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return catalog
+func TestProjectingEquipmentNeverRestoresStaleFlags(t *testing.T) {
+	ctx := t.Context()
+	store, err := persistence.OpenPlayerStore(filepath.Join(t.TempDir(), "players.db"))
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	t.Run("imports unoccupied legacy slot", func(t *testing.T) {
-		store, err := persistence.OpenPlayerStore(filepath.Join(t.TempDir(), "players.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer store.Close()
-		service, err := NewPlayerService(store, newCatalog(t))
-		if err != nil {
-			t.Fatal(err)
-		}
-		seed := game.DefaultPlayerProfile()
-		legacy := game.NewPermanentItemInfo(468, 1)
-		legacy.ItemStatus = game.ItemStatusActive
-		legacy.ItemRoleID = 13
-		seed.Inventory = []game.ItemInfo{legacy}
-		profile, err := service.LoadOrCreate(ctx, 1_000_001, seed)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if profile.Inventory[0].ItemStatus != game.ItemStatusActive || profile.Inventory[0].ItemRoleID != 13 {
-			t.Fatalf("projected legacy platform effect = %+v", profile.Inventory[0])
-		}
-		assignments, err := store.LoadEquipment(ctx, 1_000_001)
-		if err != nil || len(assignments) != 1 || assignments[0].ItemID != 468 || assignments[0].Slot != equipment.SlotPlatformEffect {
-			t.Fatalf("reconciled assignments = %+v, %v", assignments, err)
-		}
-		raw, err := store.Load(ctx, 1_000_001)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if raw.Inventory[0].ItemStatus != game.ItemStatusAvailable || raw.Inventory[0].ItemRoleID != 0 {
-			t.Fatalf("legacy raw state was not canonicalized: %+v", raw.Inventory[0])
-		}
+	defer store.Close()
+	catalog, err := equipment.NewCatalog([]itemcatalog.Entry{
+		{ID: 467, RegistryCategory: "platform"},
+		{ID: 468, RegistryCategory: "platform"},
 	})
-
-	t.Run("normalized slot wins conflict", func(t *testing.T) {
-		store, err := persistence.OpenPlayerStore(filepath.Join(t.TempDir(), "players.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer store.Close()
-		seed := game.DefaultPlayerProfile()
-		first := game.NewPermanentItemInfo(467, 1)
-		legacy := game.NewPermanentItemInfo(468, 1)
-		legacy.ItemStatus = game.ItemStatusActive
-		legacy.ItemRoleID = 13
-		seed.Inventory = []game.ItemInfo{first, legacy}
-		if _, err := store.LoadOrCreate(ctx, 1_000_001, seed); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.ApplyEquipmentChanges(ctx, 1_000_001, []equipment.Change{{
-			RoleID: 13, Slot: equipment.SlotPlatformEffect, ItemID: 467, Equipped: true,
-		}}); err != nil {
-			t.Fatal(err)
-		}
-		service, err := NewPlayerService(store, newCatalog(t))
-		if err != nil {
-			t.Fatal(err)
-		}
-		profile, err := service.Load(ctx, 1_000_001)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if profile.Inventory[0].ItemStatus != game.ItemStatusActive || profile.Inventory[0].ItemRoleID != 13 ||
-			profile.Inventory[1].ItemStatus != game.ItemStatusAvailable || profile.Inventory[1].ItemRoleID != 0 {
-			t.Fatalf("normalized platform slot did not win: %+v", profile.Inventory)
-		}
-		assignments, err := store.LoadEquipment(ctx, 1_000_001)
-		if err != nil || len(assignments) != 1 || assignments[0].ItemID != 467 {
-			t.Fatalf("assignments after conflict = %+v, %v", assignments, err)
-		}
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := NewPlayerService(store, catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const uin = 1000001
+	seed := game.DefaultPlayerProfile()
+	stale := game.NewPermanentItemInfo(468, 1)
+	stale.ItemStatus, stale.ItemRoleID = game.ItemStatusActive, 13
+	seed.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(467, 1), stale}
+	projected, err := service.LoadOrCreate(ctx, uin, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projected.Inventory[1].ItemStatus != game.ItemStatusAvailable || projected.Inventory[1].ItemRoleID != 0 {
+		t.Fatalf("inventory flags created a loadout: %+v", projected.Inventory)
+	}
+	if got, err := store.LoadEquipment(ctx, uin); err != nil || len(got) != 0 {
+		t.Fatalf("loadout written on read: %+v, %v", got, err)
+	}
+	if raw, ok, err := store.InventoryItem(ctx, uin, stale.ItemID); err != nil || !ok || raw != stale {
+		t.Fatalf("inventory changed on read: %+v, %v", raw, err)
+	}
+	if err := service.ApplyEquipmentChanges(ctx, uin, []equipment.Change{{
+		RoleID: 13, Slot: equipment.SlotPlatformEffect, ItemID: 467, Equipped: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	projected, err = service.Load(ctx, uin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !projected.Inventory[0].EquippedFor(13) || projected.Inventory[1].EquippedFor(13) {
+		t.Fatalf("unexpected loadout: %+v", projected.Inventory)
+	}
+	// Replacing a slot, then collecting the replacement, must leave the slot empty.
+	projected, err = service.UpdateItemStatuses(ctx, uin, 13, []game.ItemStatusChange{
+		{ItemID: 468, NewStatus: game.ItemStatusActive},
+		{ItemID: 468, NewStatus: game.ItemStatusCollected},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projected.Inventory[0].ItemStatus != game.ItemStatusAvailable || projected.Inventory[1].ItemStatus != game.ItemStatusCollected {
+		t.Fatalf("out-of-order equipment changes: %+v", projected.Inventory)
+	}
+	if got, err := store.LoadEquipment(ctx, uin); err != nil || len(got) != 0 {
+		t.Fatalf("collected replacement left a loadout: %+v, %v", got, err)
+	}
 }
 
 func TestPlayerServiceCollectsAndRestoresStackedMaterialAsOneInventoryRow(t *testing.T) {
@@ -486,7 +462,7 @@ func TestPlayerServiceCollectsAndRestoresStackedMaterialAsOneInventoryRow(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err = service.UpdateItemStatuses(ctx, uin, 7, profile, []game.ItemStatusChange{{
+	profile, err = service.UpdateItemStatuses(ctx, uin, 7, []game.ItemStatusChange{{
 		ItemID: 20057, NewStatus: game.ItemStatusCollected,
 	}})
 	if err != nil {
@@ -495,7 +471,7 @@ func TestPlayerServiceCollectsAndRestoresStackedMaterialAsOneInventoryRow(t *tes
 	if len(profile.Inventory) != 1 || profile.Inventory[0].NumOfItem != 12 || profile.Inventory[0].ItemStatus != game.ItemStatusCollected {
 		t.Fatalf("collected material stack = %+v", profile.Inventory)
 	}
-	profile, err = service.UpdateItemStatuses(ctx, uin, 7, profile, []game.ItemStatusChange{{
+	profile, err = service.UpdateItemStatuses(ctx, uin, 7, []game.ItemStatusChange{{
 		ItemID: 20057, NewStatus: game.ItemStatusAvailable,
 	}})
 	if err != nil {

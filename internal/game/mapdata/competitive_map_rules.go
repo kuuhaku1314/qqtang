@@ -1,12 +1,13 @@
 package mapdata
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"qqtang/internal/configjson"
 )
 
 // CompetitiveMapRulesFile is server-owned data, separate from native resources.
@@ -50,17 +51,12 @@ func (catalog *Catalog) loadCompetitiveMapRules(path string) error {
 }
 
 func (catalog *Catalog) applyCompetitiveMapRules(reader io.Reader) error {
-	decoder := json.NewDecoder(reader)
-	decoder.DisallowUnknownFields()
 	var rules CompetitiveMapRules
-	if err := decoder.Decode(&rules); err != nil {
+	if err := configjson.Decode(reader, &rules); err != nil {
 		return fmt.Errorf("decode competitive map rules: %w", err)
 	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		return fmt.Errorf("competitive map rules must contain one JSON object")
-	}
-	if rules.SchemaVersion != 1 {
-		return fmt.Errorf("competitive map rules schema_version=%d, want 1", rules.SchemaVersion)
+	if rules.Maps == nil {
+		return fmt.Errorf("competitive map rules require a maps array")
 	}
 	disabled := make(map[uint32]bool, len(rules.Maps))
 	for _, rule := range rules.Maps {

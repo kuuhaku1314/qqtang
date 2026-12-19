@@ -9,11 +9,8 @@ import (
 func TestAdventureRulesResolveSharedDropPool(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rules.json")
 	data := []byte(`{
-  "schema_version": 5,
-  "reference_policy": "test",
-  "source_files": ["testdata"],
-  "npc_drop_pools": [{"id":"materials","enabled":true,"max_drop_count":1,"drop_chance_percent":38,"confidence":"test","normal_items":[{"item_id":30044,"quantity":1,"drop_time":0,"weight":1,"kind":"material"}]}],
-  "wall_drop_pools": [{"id":"walls","rolls":5,"drop_chance_percent":35,"confidence":"test","items":[{"item_id":30044,"quantity":1,"drop_time":0,"weight":1,"kind":"material"}]}],
+  "npc_drop_pools": [{"id":"materials","enabled":true,"max_drop_count":1,"drop_chance_percent":38,"normal_items":[{"item_id":30044,"quantity":1,"drop_time":0,"weight":1,"kind":"material"}]}],
+  "wall_drop_pools": [{"id":"walls","rolls":5,"drop_chance_percent":35,"items":[{"item_id":30044,"quantity":1,"drop_time":0,"weight":1,"kind":"material"}]}],
   "maps": [{"map_id":1649,"expected_npc_deaths":2,"wall_drop_pool":"walls","npc_drop_groups":[{"boss_id":30101,"boss_count":2,"combat_profiles":[{"count":2,"health":300,"damage":10,"defense":50,"speed":3,"is_boss":false}],"drop_pool":"materials"}]}]
 }`)
 	if err := os.WriteFile(path, data, 0o600); err != nil {

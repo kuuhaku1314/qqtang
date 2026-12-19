@@ -46,12 +46,12 @@ type MarriageProposal struct {
 	CreatedUnix      uint32
 }
 
-func (store *PlayerStore) projectMarriage(ctx context.Context, uin uint32, profile *game.PlayerProfile) error {
+func projectMarriage(ctx context.Context, tx *sql.Tx, uin uint32, profile *game.PlayerProfile) error {
 	if profile == nil {
 		return fmt.Errorf("profile is nil")
 	}
 	var spouseUIN uint32
-	err := store.db.QueryRowContext(ctx, `SELECT other.uin
+	err := tx.QueryRowContext(ctx, `SELECT other.uin
 		FROM marriage_members self
 		JOIN marriage_members other ON other.marriage_id = self.marriage_id AND other.uin <> self.uin
 		WHERE self.uin = ?`, uin).Scan(&spouseUIN)
@@ -114,16 +114,11 @@ func (store *PlayerStore) SynchronizeMarriageRing(ctx context.Context, uin uint3
 	return marriage, nil
 }
 
-type marriageQueryer interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
-func loadMarriageQuery(ctx context.Context, queryer marriageQueryer, uin uint32) (Marriage, error) {
+func loadMarriageQuery(ctx context.Context, queryer rowQueryer, uin uint32) (Marriage, error) {
 	var result Marriage
-	var ownProfileJSON, spouseProfileJSON string
 	err := queryer.QueryRowContext(ctx, `SELECT m.marriage_id, self.uin, other.uin,
 		m.married_unix, m.loyalty, m.level, m.level_value, m.love_word, m.ring_id,
-		self_player.profile_json, spouse_player.profile_json
+		json_extract(self_player.profile_json, '$.nickname'), json_extract(spouse_player.profile_json, '$.nickname')
 		FROM marriage_members self
 		JOIN marriage_members other ON other.marriage_id = self.marriage_id AND other.uin <> self.uin
 		JOIN marriages m ON m.marriage_id = self.marriage_id
@@ -132,7 +127,7 @@ func loadMarriageQuery(ctx context.Context, queryer marriageQueryer, uin uint32)
 		WHERE self.uin = ?`, uin).Scan(
 		&result.ID, &result.UIN, &result.SpouseUIN, &result.MarriedUnix,
 		&result.Loyalty, &result.Level, &result.LevelValue, &result.LoveWord, &result.RingID,
-		&ownProfileJSON, &spouseProfileJSON,
+		&result.Nickname, &result.SpouseNickname,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Marriage{}, ErrMarriageNotFound
@@ -140,15 +135,6 @@ func loadMarriageQuery(ctx context.Context, queryer marriageQueryer, uin uint32)
 	if err != nil {
 		return Marriage{}, fmt.Errorf("load marriage for UIN %d: %w", uin, err)
 	}
-	var own, spouse game.PlayerProfile
-	if err := decodeProfileJSON(ownProfileJSON, &own); err != nil {
-		return Marriage{}, fmt.Errorf("decode marriage member UIN %d: %w", uin, err)
-	}
-	if err := decodeProfileJSON(spouseProfileJSON, &spouse); err != nil {
-		return Marriage{}, fmt.Errorf("decode marriage spouse UIN %d: %w", result.SpouseUIN, err)
-	}
-	result.Nickname = own.Nickname
-	result.SpouseNickname = spouse.Nickname
 	return result, nil
 }
 
@@ -212,17 +198,16 @@ func (store *PlayerStore) CreateMarriageProposal(ctx context.Context, proposerUI
 	return proposal, nil
 }
 
-func loadMarriageProposalQuery(ctx context.Context, queryer marriageQueryer, proposerUIN, targetUIN uint32) (MarriageProposal, error) {
+func loadMarriageProposalQuery(ctx context.Context, queryer rowQueryer, proposerUIN, targetUIN uint32) (MarriageProposal, error) {
 	var result MarriageProposal
-	var proposerJSON, targetJSON string
 	err := queryer.QueryRowContext(ctx, `SELECT p.proposer_uin, p.target_uin, p.message, p.created_unix,
-		proposer.profile_json, target.profile_json
+		json_extract(proposer.profile_json, '$.nickname'), json_extract(target.profile_json, '$.nickname')
 		FROM marriage_proposals p
 		JOIN local_players proposer ON proposer.uin = p.proposer_uin
 		JOIN local_players target ON target.uin = p.target_uin
 		WHERE p.proposer_uin = ? AND p.target_uin = ?`, proposerUIN, targetUIN).Scan(
 		&result.ProposerUIN, &result.TargetUIN, &result.Message, &result.CreatedUnix,
-		&proposerJSON, &targetJSON,
+		&result.ProposerNickname, &result.TargetNickname,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MarriageProposal{}, ErrMarriageProposalMissing
@@ -230,15 +215,6 @@ func loadMarriageProposalQuery(ctx context.Context, queryer marriageQueryer, pro
 	if err != nil {
 		return MarriageProposal{}, fmt.Errorf("load marriage proposal: %w", err)
 	}
-	var proposer, target game.PlayerProfile
-	if err := decodeProfileJSON(proposerJSON, &proposer); err != nil {
-		return MarriageProposal{}, fmt.Errorf("decode proposer profile: %w", err)
-	}
-	if err := decodeProfileJSON(targetJSON, &target); err != nil {
-		return MarriageProposal{}, fmt.Errorf("decode proposal target profile: %w", err)
-	}
-	result.ProposerNickname = proposer.Nickname
-	result.TargetNickname = target.Nickname
 	return result, nil
 }
 

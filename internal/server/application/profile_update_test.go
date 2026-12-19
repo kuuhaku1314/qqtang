@@ -17,7 +17,7 @@ func TestProfileUpdateSerializesReadWithInventoryAndSettlement(t *testing.T) {
 	}
 	defer store.Close()
 	const uin = 1000001
-	if err := store.Save(t.Context(), uin, game.DefaultPlayerProfile()); err != nil {
+	if _, err := store.LoadOrCreate(t.Context(), uin, game.DefaultPlayerProfile()); err != nil {
 		t.Fatal(err)
 	}
 	service, err := NewPlayerService(store, nil)

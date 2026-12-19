@@ -43,10 +43,10 @@ func TestMarriageProposalAndAnswerUseNativeResponderOrder(t *testing.T) {
 	proposer.Profile.Nickname = "糖一"
 	proposer.Profile.Inventory = append(proposer.Profile.Inventory, game.NewPermanentItemInfo(persistence.MarriageProposalItemID, 1))
 	responder.Profile.Nickname = "糖二"
-	if err := store.Save(context.Background(), proposerUIN, proposer.Profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), proposerUIN, proposer.Profile); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(context.Background(), responderUIN, responder.Profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), responderUIN, responder.Profile); err != nil {
 		t.Fatal(err)
 	}
 

@@ -22,41 +22,24 @@ import (
 	"qqtang/internal/server/persistence"
 )
 
-// ProfileRepository owns durable account projections only.
-type ProfileRepository interface {
+// PlayerRepository is the persistence boundary of PlayerService.
+type PlayerRepository interface {
 	LoadOrCreate(context.Context, uint32, game.PlayerProfile) (game.PlayerProfile, error)
 	Load(context.Context, uint32) (game.PlayerProfile, error)
 	Save(context.Context, uint32, game.PlayerProfile) error
 	SaveProfiles(context.Context, map[uint32]game.PlayerProfile) error
-}
-
-// InventoryRepository owns account item quantities and transactional buys.
-type InventoryRepository interface {
 	SetInventoryItem(context.Context, uint32, game.ItemInfo) error
 	InventoryItem(context.Context, uint32, uint16) (game.ItemInfo, bool, error)
 	PurchaseInventoryItem(context.Context, uint32, game.ItemInfo, uint32, bool) (game.PlayerProfile, error)
+	ConsumePreparedItem(context.Context, uint32, byte, uint16) (game.ItemInfo, error)
 	ConsumeInventoryItems(context.Context, []persistence.InventoryConsumption) (map[uint32][]game.ItemInfo, error)
 	ExchangeInventoryItems(context.Context, uint32, []persistence.InventoryConsumption, []game.ItemInfo) ([]game.ItemInfo, error)
-}
-
-// CraftRepository owns atomic forge/combine inventory transactions.
-type CraftRepository interface {
 	ApplyAvatarForge(context.Context, uint32, craftcatalog.ForgePlan) (game.ItemInfo, uint32, error)
 	ApplyCombineRecipe(context.Context, uint32, craftcatalog.CombineRecipe) ([]game.ItemInfo, error)
 	LearnCombineRecipe(context.Context, uint32, craftcatalog.CombineRecipe) (game.ItemInfo, error)
-	ReconcileLearnedRecipes(context.Context, uint32, *craftcatalog.CombineCatalog) error
-}
-
-// EquipmentRepository owns role-specific loadout assignments.
-type EquipmentRepository interface {
 	LoadEquipment(context.Context, uint32) ([]equipment.Assignment, error)
 	ApplyEquipmentChanges(context.Context, uint32, []equipment.Change) error
-	ReconcileLegacyEquipment(context.Context, uint32, []equipment.Change, []uint16) error
-	SaveItemStatusChanges(context.Context, uint32, game.PlayerProfile, []equipment.Change) error
-}
-
-// PetRepository owns independent pet entities and pet-item transactions.
-type PetRepository interface {
+	SaveItemStatusChanges(context.Context, uint32, []persistence.ItemStatusUpdate) error
 	ListPets(context.Context, uint32) ([]game.PetInfo, error)
 	GrantPet(context.Context, uint32, uint32, string) (game.PetInfo, error)
 	DeletePet(context.Context, uint32, uint32) (bool, error)
@@ -65,17 +48,6 @@ type PetRepository interface {
 	FeedPetFromInventory(context.Context, uint32, uint32, uint16, petcatalog.FoodEffect, []uint32) (game.PetInfo, uint32, error)
 	SetPetActive(context.Context, uint32, uint32, bool) (game.PetInfo, error)
 	RenamePet(context.Context, uint32, uint32, string) (game.PetInfo, error)
-}
-
-// PlayerRepository composes the capability-specific persistence contracts used
-// by the current facade. PlayerStore satisfies it; future smaller application
-// services can depend on only the capability they actually need.
-type PlayerRepository interface {
-	ProfileRepository
-	InventoryRepository
-	CraftRepository
-	EquipmentRepository
-	PetRepository
 }
 
 type PlayerService struct {
@@ -116,15 +88,6 @@ func (service *PlayerService) loadLocked(ctx context.Context, uin uint32) (game.
 		return game.PlayerProfile{}, err
 	}
 	return service.projectEquipmentLocked(ctx, uin, profile)
-}
-
-func (service *PlayerService) Save(ctx context.Context, uin uint32, profile game.PlayerProfile) error {
-	if service == nil || service.repository == nil {
-		return fmt.Errorf("player service is unavailable")
-	}
-	unlock := service.lockPlayer(uin)
-	defer unlock()
-	return service.repository.Save(ctx, uin, profile)
 }
 
 // UpdateProfile holds the same account lock as purchases and settlement from
@@ -212,14 +175,6 @@ func (service *PlayerService) ExchangeInventoryItems(ctx context.Context, uin ui
 	return profile, changed, nil
 }
 
-func (service *PlayerService) ProjectEquipment(ctx context.Context, uin uint32, profile game.PlayerProfile) (game.PlayerProfile, error) {
-	unlock := service.lockPlayer(uin)
-	defer unlock()
-	return service.projectEquipmentLocked(ctx, uin, profile)
-}
-
-// projectEquipmentLocked may reconcile one-time legacy equipment state and
-// therefore is not a read-only helper. Every caller must own the UIN lock.
 func (service *PlayerService) projectEquipmentLocked(ctx context.Context, uin uint32, profile game.PlayerProfile) (game.PlayerProfile, error) {
 	if service == nil || service.repository == nil {
 		return game.PlayerProfile{}, fmt.Errorf("player service is unavailable")
@@ -231,67 +186,8 @@ func (service *PlayerService) projectEquipmentLocked(ctx context.Context, uin ui
 	if err != nil {
 		return game.PlayerProfile{}, err
 	}
-	// Older saves stored equipped state directly in ITEM_INFO.status/role_id.
-	// The normalized loadout table is authoritative now, but silently clearing
-	// those legacy flags would make passive platform effects (199/467/468) and
-	// old cosmetics look selected in SQLite while disappearing at login. Import
-	// only unambiguous, currently unoccupied role slots, then clear every legacy
-	// status-1 equipment flag atomically. Existing normalized assignments always
-	// win and 收藏柜 status 2 remains independent.
-	legacyChanges, legacyItemIDs := service.legacyEquipmentReconciliation(profile.Inventory, assignments)
-	if len(legacyItemIDs) != 0 {
-		if err := service.repository.ReconcileLegacyEquipment(ctx, uin, legacyChanges, legacyItemIDs); err != nil {
-			return game.PlayerProfile{}, fmt.Errorf("reconcile legacy equipment for UIN %d: %w", uin, err)
-		}
-		assignments, err = service.repository.LoadEquipment(ctx, uin)
-		if err != nil {
-			return game.PlayerProfile{}, err
-		}
-	}
-	projected := cloneProfile(profile)
-	projected.Inventory = service.equipment.ProjectInventory(projected.Inventory, assignments)
-	return projected, nil
-}
-
-func (service *PlayerService) legacyEquipmentReconciliation(inventory []game.ItemInfo, assignments []equipment.Assignment) ([]equipment.Change, []uint16) {
-	assignedItems := make(map[uint16]struct{}, len(assignments))
-	occupied := make(map[string]struct{}, len(assignments))
-	for _, assignment := range assignments {
-		assignedItems[assignment.ItemID] = struct{}{}
-		occupied[fmt.Sprintf("%d/%s", assignment.RoleID, assignment.Slot)] = struct{}{}
-	}
-	changes := make([]equipment.Change, 0)
-	legacyItemIDs := make([]uint16, 0)
-	seenLegacy := make(map[uint16]struct{})
-	for _, item := range inventory {
-		if item.ItemStatus != game.ItemStatusActive {
-			continue
-		}
-		definition, recognized := service.lookupEquipment(item.ItemID)
-		if !recognized {
-			continue
-		}
-		if _, seen := seenLegacy[item.ItemID]; !seen {
-			legacyItemIDs = append(legacyItemIDs, item.ItemID)
-			seenLegacy[item.ItemID] = struct{}{}
-		}
-		if item.NumOfItem == 0 || item.ItemRoleID == 0 {
-			continue
-		}
-		if _, assigned := assignedItems[item.ItemID]; assigned {
-			continue
-		}
-		position := fmt.Sprintf("%d/%s", item.ItemRoleID, definition.Slot)
-		if _, used := occupied[position]; used {
-			continue
-		}
-		changes = append(changes, equipment.Change{
-			RoleID: item.ItemRoleID, Slot: definition.Slot, ItemID: item.ItemID, Equipped: true,
-		})
-		assignedItems[item.ItemID] = struct{}{}
-		occupied[position] = struct{}{}
-	}
-	return changes, legacyItemIDs
+	profile.Inventory = service.equipment.ProjectInventory(profile.Inventory, assignments)
+	return profile, nil
 }
 
 type PaymentMethod byte
@@ -396,59 +292,48 @@ func (service *PlayerService) PurchaseCommodity(ctx context.Context, uin uint32,
 // UpdateItemStatuses applies the confirmed 0x0085 semantics without knowing
 // anything about packets or connections. Cosmetics update role loadouts;
 // ordinary prepared props update their account inventory status fields.
-func (service *PlayerService) UpdateItemStatuses(ctx context.Context, uin uint32, currentRole byte, profile game.PlayerProfile, changes []game.ItemStatusChange) (game.PlayerProfile, error) {
+func (service *PlayerService) UpdateItemStatuses(ctx context.Context, uin uint32, currentRole byte, changes []game.ItemStatusChange) (game.PlayerProfile, error) {
 	if uin == 0 {
 		return game.PlayerProfile{}, fmt.Errorf("item status update requires a non-zero UIN")
 	}
 	unlock := service.lockPlayer(uin)
 	defer unlock()
-	current, err := service.repository.Load(ctx, uin)
-	if err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("reload item-status-change profile: %w", err)
-	}
-	updated := cloneProfile(current)
-	var equipmentChanges []equipment.Change
+	updates := make([]persistence.ItemStatusUpdate, 0, len(changes))
 	for _, change := range changes {
 		if change.ItemID == 0 || change.ItemID > math.MaxUint16 {
 			return game.PlayerProfile{}, fmt.Errorf("item-status-change item ID %d is outside inventory range", change.ItemID)
 		}
-		index := inventoryIndex(updated.Inventory, uint16(change.ItemID))
-		if index < 0 || updated.Inventory[index].NumOfItem == 0 {
-			return game.PlayerProfile{}, fmt.Errorf("item-status-change item %d is not active", change.ItemID)
+		update := persistence.ItemStatusUpdate{ItemID: uint16(change.ItemID), Status: change.NewStatus, RoleID: change.NewRoleID}
+		if definition, cosmetic := service.lookupEquipment(update.ItemID); cosmetic {
+			update.Slot = definition.Slot
+			if update.RoleID == 0 {
+				update.RoleID = currentRole
+			}
 		}
-		if definition, cosmetic := service.lookupEquipment(updated.Inventory[index].ItemID); cosmetic {
-			roleID := change.NewRoleID
-			if roleID == 0 {
-				roleID = currentRole
-			}
-			if roleID == 0 {
-				return game.PlayerProfile{}, fmt.Errorf("item-status-change equipment item %d has no role", change.ItemID)
-			}
-			equipmentChanges = append(equipmentChanges, equipment.Change{
-				RoleID: roleID, Slot: definition.Slot, ItemID: updated.Inventory[index].ItemID,
-				Equipped: change.NewStatus == game.ItemStatusActive,
-			})
-			// Equipment ownership state and role loadouts are orthogonal. SQLite
-			// stores status 2 for the shop's 收藏柜, while status 1 is projected
-			// exclusively from player_loadouts. Collecting also unequips the item;
-			// restoring changes only the ownership-state flag.
-			updated.Inventory[index].ItemStatus = change.NewStatus
-			if change.NewStatus == game.ItemStatusActive {
-				updated.Inventory[index].ItemStatus = game.ItemStatusAvailable
-			}
-			updated.Inventory[index].ItemRoleID = 0
-			continue
-		}
-		updated.Inventory[index].ItemStatus = change.NewStatus
-		updated.Inventory[index].ItemRoleID = change.NewRoleID
+		updates = append(updates, update)
 	}
-	if err := updated.Validate(); err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("validate item-status-change profile: %w", err)
-	}
-	if err := service.repository.SaveItemStatusChanges(ctx, uin, updated, equipmentChanges); err != nil {
+	if err := service.repository.SaveItemStatusChanges(ctx, uin, updates); err != nil {
 		return game.PlayerProfile{}, fmt.Errorf("persist item status and equipment changes: %w", err)
 	}
-	return service.projectEquipmentLocked(ctx, uin, updated)
+	return service.loadLocked(ctx, uin)
+}
+
+// UpdateInventoryItem preserves unmentioned fields when the GM changes a quantity.
+func (service *PlayerService) UpdateInventoryItem(ctx context.Context, uin uint32, id uint16, update func(*game.ItemInfo)) error {
+	if service == nil || service.repository == nil || update == nil {
+		return fmt.Errorf("inventory update requires a player service and update function")
+	}
+	unlock := service.lockPlayer(uin)
+	defer unlock()
+	item, found, err := service.repository.InventoryItem(ctx, uin, id)
+	if err != nil {
+		return err
+	}
+	if !found {
+		item = game.NewPermanentItemInfo(id, 0)
+	}
+	update(&item)
+	return service.repository.SetInventoryItem(ctx, uin, item)
 }
 
 // SetInventoryItem is the shared account-serialization boundary for
@@ -476,7 +361,7 @@ func (service *PlayerService) ApplyEquipmentChanges(ctx context.Context, uin uin
 // ConsumePreparedItem performs the client-independent inventory part of using
 // a prepared prop. Battle membership and player identity remain world rules
 // checked by the caller.
-func (service *PlayerService) ConsumePreparedItem(ctx context.Context, uin uint32, roleID byte, profile game.PlayerProfile, itemID uint16) (game.PlayerProfile, game.ItemInfo, error) {
+func (service *PlayerService) ConsumePreparedItem(ctx context.Context, uin uint32, roleID byte, itemID uint16) (game.PlayerProfile, game.ItemInfo, error) {
 	if uin == 0 || itemID == 0 {
 		return game.PlayerProfile{}, game.ItemInfo{}, fmt.Errorf("prepared item use requires a UIN and item ID")
 	}
@@ -485,27 +370,12 @@ func (service *PlayerService) ConsumePreparedItem(ctx context.Context, uin uint3
 	}
 	unlock := service.lockPlayer(uin)
 	defer unlock()
-	current, err := service.repository.Load(ctx, uin)
+	item, err := service.repository.ConsumePreparedItem(ctx, uin, roleID, itemID)
 	if err != nil {
-		return game.PlayerProfile{}, game.ItemInfo{}, fmt.Errorf("reload prepared-use-prop profile: %w", err)
+		return game.PlayerProfile{}, game.ItemInfo{}, fmt.Errorf("consume prepared item %d: %w", itemID, err)
 	}
-	updated := cloneProfile(current)
-	index := inventoryIndex(updated.Inventory, itemID)
-	if index < 0 {
-		return game.PlayerProfile{}, game.ItemInfo{}, fmt.Errorf("prepared-use-prop item %d is not in the inventory", itemID)
-	}
-	item := updated.Inventory[index]
-	if !item.Active() || item.ItemStatus == 0 || (item.ItemRoleID != 0 && item.ItemRoleID != roleID) {
-		return game.PlayerProfile{}, game.ItemInfo{}, fmt.Errorf("prepared-use-prop item %d is not active in the selected role slot", itemID)
-	}
-	if err := updated.SetPermanentInventoryItem(itemID, item.NumOfItem-1); err != nil {
-		return game.PlayerProfile{}, game.ItemInfo{}, err
-	}
-	if err := service.repository.Save(ctx, uin, updated); err != nil {
-		return game.PlayerProfile{}, game.ItemInfo{}, fmt.Errorf("persist prepared-use-prop inventory: %w", err)
-	}
-	item.NumOfItem--
-	return updated, item, nil
+	profile, err := service.loadLocked(ctx, uin)
+	return profile, item, err
 }
 
 type AdventureSettlement struct {
@@ -536,7 +406,7 @@ type SettlementResult struct {
 	Progression game.ProgressionChange
 }
 
-func (service *PlayerService) ApplyCompetitiveSettlement(ctx context.Context, uin uint32, profile game.PlayerProfile, settlement CompetitiveSettlement) (game.PlayerProfile, game.ProgressionChange, error) {
+func (service *PlayerService) ApplyCompetitiveSettlement(ctx context.Context, uin uint32, settlement CompetitiveSettlement) (game.PlayerProfile, game.ProgressionChange, error) {
 	results, err := service.ApplyCompetitiveSettlements(ctx, []CompetitiveSettlementRequest{{UIN: uin, Settlement: settlement}})
 	if err != nil {
 		return game.PlayerProfile{}, game.ProgressionChange{}, err
@@ -608,7 +478,7 @@ func ProjectCompetitiveSettlement(profile game.PlayerProfile, settlement Competi
 	return updated, progression, nil
 }
 
-func (service *PlayerService) ApplyAdventureSettlement(ctx context.Context, uin uint32, profile game.PlayerProfile, settlement AdventureSettlement) (game.PlayerProfile, game.ProgressionChange, error) {
+func (service *PlayerService) ApplyAdventureSettlement(ctx context.Context, uin uint32, settlement AdventureSettlement) (game.PlayerProfile, game.ProgressionChange, error) {
 	results, err := service.ApplyAdventureSettlements(ctx, []AdventureSettlementRequest{{UIN: uin, Settlement: settlement}})
 	if err != nil {
 		return game.PlayerProfile{}, game.ProgressionChange{}, err
@@ -786,21 +656,6 @@ func (service *PlayerService) LearnCombineRecipe(ctx context.Context, uin uint32
 		return game.ItemInfo{}, game.PlayerProfile{}, fmt.Errorf("reload learned recipe profile: %w", err)
 	}
 	return item, profile, nil
-}
-
-// ReconcileLearnedRecipes rebuilds the server-side recipe index from the
-// canonical client representation: an owned combine book whose ITEM_INFO
-// status is ItemStatusLearnedRecipe. RequestLearnScroll reaches the server as
-// ITEM_STATUS_CHANGE (0x0085), so this reconciliation belongs on that generic
-// status path as well as login migration, not only on the older compatibility
-// handler that called LearnCombineRecipe directly.
-func (service *PlayerService) ReconcileLearnedRecipes(ctx context.Context, uin uint32, catalog *craftcatalog.CombineCatalog) error {
-	if service == nil || service.repository == nil || catalog == nil || uin == 0 {
-		return fmt.Errorf("learned recipe reconciliation is unavailable")
-	}
-	unlock := service.lockPlayer(uin)
-	defer unlock()
-	return service.repository.ReconcileLearnedRecipes(ctx, uin, catalog)
 }
 
 // Combine validates the client-provided material identity list against the

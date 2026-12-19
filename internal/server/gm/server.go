@@ -161,12 +161,11 @@ type identityOption struct {
 }
 
 type inventoryUpdateRequest struct {
-	Quantity        uint32 `json:"quantity"`
-	Status          byte   `json:"status,omitempty"`
-	RoleID          byte   `json:"role_id,omitempty"`
-	Effect          byte   `json:"effect,omitempty"`
-	Color           byte   `json:"color,omitempty"`
-	AvailablePeriod uint32 `json:"available_period,omitempty"`
+	Quantity uint32 `json:"quantity"`
+	Status   *byte  `json:"status,omitempty"`
+	RoleID   *byte  `json:"role_id,omitempty"`
+	Effect   *byte  `json:"effect,omitempty"`
+	Color    *byte  `json:"color,omitempty"`
 }
 
 const maxGMInventoryQuantity uint32 = 999
@@ -431,13 +430,6 @@ func (server *Server) createAccount(writer http.ResponseWriter, request *http.Re
 	}
 	if err := accountauth.ValidatePassword(input.Password); err != nil {
 		writeError(writer, http.StatusBadRequest, "登录密码必须为 6–16 位可打印 ASCII 字符")
-		return
-	}
-	if _, err := server.store.Load(request.Context(), input.UIN); err == nil {
-		writeError(writer, http.StatusConflict, "该账号已存在")
-		return
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		writeInternalError(writer, err)
 		return
 	}
 	profile := server.seedProfile(input.UIN)
@@ -705,12 +697,22 @@ func (server *Server) handleInventoryItem(writer http.ResponseWriter, request *h
 			writeError(writer, http.StatusBadRequest, "道具数量必须在 1 到 999 之间；移除道具请使用移除操作")
 			return
 		}
-		item := game.ItemInfo{
-			ItemID: itemID, NumOfItem: input.Quantity, ItemStatus: input.Status,
-			ItemRoleID: input.RoleID, ItemEffect: input.Effect, ItemColor: input.Color,
-			AvailPeriod: input.AvailablePeriod,
-		}
-		if err := server.players.SetInventoryItem(request.Context(), uin, item); err != nil {
+		err := server.players.UpdateInventoryItem(request.Context(), uin, itemID, func(item *game.ItemInfo) {
+			item.NumOfItem = input.Quantity
+			if input.Status != nil {
+				item.ItemStatus = *input.Status
+			}
+			if input.RoleID != nil {
+				item.ItemRoleID = *input.RoleID
+			}
+			if input.Effect != nil {
+				item.ItemEffect = *input.Effect
+			}
+			if input.Color != nil {
+				item.ItemColor = *input.Color
+			}
+		})
+		if err != nil {
 			writeStoreError(writer, err)
 			return
 		}

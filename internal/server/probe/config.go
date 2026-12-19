@@ -1,8 +1,6 @@
 package probe
 
 import (
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -14,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"qqtang/internal/configjson"
 	"qqtang/internal/game/mapdata"
 	"qqtang/internal/protocol/directory"
 	"qqtang/internal/protocol/game"
@@ -161,15 +160,12 @@ type AdventureRewardConfig struct {
 // inventory entry. ItemID belongs to the battlefield scene-element namespace,
 // not the account inventory namespace. Slice order is significant to the
 // native rule-1 random picker and therefore remains explicit in JSON.
-// ChancePercent is a deterministic server-side eligibility roll. Zero keeps
-// older configurations source-compatible and means 100 percent. Known scene
-// rewards use BOSS_INFO.NormalItems; permanent inventory pickups use
-// OutfitItems and therefore the lethal path.
+// An omitted chance_percent always includes the item in the pool. Zero excludes it.
 type CompetitiveBossRewardConfig struct {
 	ItemID        uint32 `json:"item_id"`
 	ItemCount     uint16 `json:"item_count"`
 	DropTime      uint16 `json:"drop_time,omitempty"`
-	ChancePercent uint8  `json:"chance_percent,omitempty"`
+	ChancePercent *uint8 `json:"chance_percent,omitempty"`
 }
 
 // InitialAccountConfig describes one account created only while initializing a
@@ -189,56 +185,35 @@ type ListenerConfig struct {
 	Network  string         `json:"network"`
 	Address  string         `json:"address"`
 	Response ResponseConfig `json:"response"`
-
-	response []byte
 }
 
 type ResponseConfig struct {
-	OnConnectHex          string `json:"on_connect_hex,omitempty"`
-	AfterReceiveHex       string `json:"after_receive_hex,omitempty"`
-	AfterReceiveFile      string `json:"after_receive_file,omitempty"`
-	EchoAfterReceive      bool   `json:"echo_after_receive,omitempty"`
-	QQTDirectoryResponse  bool   `json:"qqt_directory_response,omitempty"`
-	QQTLoginSuccess       bool   `json:"qqt_login_success,omitempty"`
-	QQTLoginSuccessCopies int    `json:"qqt_login_success_copies,omitempty"`
-	QQTRoomList           bool   `json:"qqt_room_list,omitempty"`
-	QQTPlayerList         bool   `json:"qqt_player_list,omitempty"`
-	QQTCreateRoomSuccess  bool   `json:"qqt_create_room_success,omitempty"`
-	QQTStartGameSuccess   bool   `json:"qqt_start_game_success,omitempty"`
-	QQTGameBegin          bool   `json:"qqt_game_begin,omitempty"`
-	// QQTAdventureGame is the legacy configuration name retained so older
-	// release bundles still load. The handler itself is category-neutral.
-	QQTAdventureGame    bool `json:"qqt_adventure_game,omitempty"`
-	QQTGameEventRelay   bool `json:"qqt_game_event_relay,omitempty"`
-	QQTShopCatalog      bool `json:"qqt_shop_catalog,omitempty"`
-	QQTShopType2Session bool `json:"qqt_shop_type2_session,omitempty"`
-	MaxSends            int  `json:"max_sends,omitempty"`
+	QQTDirectoryResponse bool `json:"qqt_directory_response,omitempty"`
+	QQTLoginSuccess      bool `json:"qqt_login_success,omitempty"`
+	QQTRoomList          bool `json:"qqt_room_list,omitempty"`
+	QQTPlayerList        bool `json:"qqt_player_list,omitempty"`
+	QQTCreateRoomSuccess bool `json:"qqt_create_room_success,omitempty"`
+	QQTStartGameSuccess  bool `json:"qqt_start_game_success,omitempty"`
+	QQTGameBegin         bool `json:"qqt_game_begin,omitempty"`
+	QQTGameEventRelay    bool `json:"qqt_game_event_relay,omitempty"`
+	QQTShopCatalog       bool `json:"qqt_shop_catalog,omitempty"`
+	QQTShopType2Session  bool `json:"qqt_shop_type2_session,omitempty"`
 }
 
 func (response ResponseConfig) shopEnabled() bool {
 	return response.QQTShopCatalog || response.QQTShopType2Session
 }
 
-func (response ResponseConfig) gameBeginEnabled() bool {
-	return response.QQTGameBegin || response.QQTAdventureGame
-}
-
 func (response ResponseConfig) dynamicQQTSession() bool {
 	return response.QQTLoginSuccess || response.QQTRoomList || response.QQTPlayerList ||
 		response.QQTCreateRoomSuccess || response.QQTStartGameSuccess ||
-		response.QQTGameEventRelay || response.gameBeginEnabled() || response.shopEnabled()
+		response.QQTGameEventRelay || response.QQTGameBegin || response.shopEnabled()
 }
 
 func LoadConfig(path string) (Config, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return Config{}, fmt.Errorf("read config: %w", err)
-	}
 	var config Config
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&config); err != nil {
-		return Config{}, fmt.Errorf("decode config: %w", err)
+	if err := configjson.Load(path, &config); err != nil {
+		return Config{}, fmt.Errorf("load server configuration: %w", err)
 	}
 	if err := config.CompetitiveAI.validateBubbleCostumeStyleLists(); err != nil {
 		return Config{}, err
@@ -253,12 +228,19 @@ func LoadConfig(path string) (Config, error) {
 		config.IdleTimeoutMS = int((5 * time.Minute) / time.Millisecond)
 	}
 	base := filepath.Dir(path)
-	if config.ClientRoot == "" {
-		config.ClientRoot = filepath.Join(base, "..", "runtime", "client-patched")
-	} else if !filepath.IsAbs(config.ClientRoot) {
-		config.ClientRoot = filepath.Join(base, config.ClientRoot)
+	resolve := func(value string) string {
+		if value == "" {
+			return ""
+		}
+		if !filepath.IsAbs(value) {
+			value = filepath.Join(base, value)
+		}
+		return filepath.Clean(value)
 	}
-	config.ClientRoot = filepath.Clean(config.ClientRoot)
+	if config.ClientRoot == "" {
+		config.ClientRoot = filepath.Join("..", "runtime", "client-patched")
+	}
+	config.ClientRoot = resolve(config.ClientRoot)
 	if config.CompetitiveAI.Enabled {
 		config.CompetitiveAI.Backend = strings.ToLower(strings.TrimSpace(config.CompetitiveAI.Backend))
 		if config.CompetitiveAI.Backend == "" {
@@ -270,27 +252,20 @@ func LoadConfig(path string) (Config, error) {
 		if strings.TrimSpace(config.CompetitiveAI.ModelPath) == "" {
 			return Config{}, fmt.Errorf("competitive_ai.model_path is required when live AI is enabled")
 		}
-		resolveAIPath := func(value string) string {
-			if !filepath.IsAbs(value) {
-				value = filepath.Join(base, value)
-			}
-			return filepath.Clean(value)
+		config.CompetitiveAI.ModelPath = resolve(config.CompetitiveAI.ModelPath)
+		if strings.TrimSpace(config.CompetitiveAI.MetadataPath) == "" {
+			config.CompetitiveAI.MetadataPath = config.CompetitiveAI.ModelPath + ".json"
+		} else {
+			config.CompetitiveAI.MetadataPath = resolve(config.CompetitiveAI.MetadataPath)
 		}
-		config.CompetitiveAI.ModelPath = resolveAIPath(config.CompetitiveAI.ModelPath)
-		if config.CompetitiveAI.Backend == "onnxruntime" {
-			if strings.TrimSpace(config.CompetitiveAI.MetadataPath) == "" {
-				config.CompetitiveAI.MetadataPath = config.CompetitiveAI.ModelPath + ".json"
-			} else {
-				config.CompetitiveAI.MetadataPath = resolveAIPath(config.CompetitiveAI.MetadataPath)
+		if strings.TrimSpace(config.CompetitiveAI.SharedLibraryPath) == "" {
+			libraryPath, err := bundledONNXRuntimePath(runtime.GOOS, runtime.GOARCH)
+			if err != nil {
+				return Config{}, err
 			}
-			if strings.TrimSpace(config.CompetitiveAI.SharedLibraryPath) == "" {
-				config.CompetitiveAI.SharedLibraryPath, err = bundledONNXRuntimePath(runtime.GOOS, runtime.GOARCH)
-				if err != nil {
-					return Config{}, err
-				}
-			}
-			config.CompetitiveAI.SharedLibraryPath = resolveAIPath(config.CompetitiveAI.SharedLibraryPath)
+			config.CompetitiveAI.SharedLibraryPath = libraryPath
 		}
+		config.CompetitiveAI.SharedLibraryPath = resolve(config.CompetitiveAI.SharedLibraryPath)
 		if config.CompetitiveAI.IntraOpThreads < 0 || config.CompetitiveAI.InterOpThreads < 0 {
 			return Config{}, fmt.Errorf("competitive_ai thread counts must be non-negative")
 		}
@@ -304,51 +279,24 @@ func LoadConfig(path string) (Config, error) {
 	if err := config.resolveClientDealServerID(); err != nil {
 		return Config{}, err
 	}
-	if config.DatabasePath != "" && !filepath.IsAbs(config.DatabasePath) {
-		config.DatabasePath = filepath.Clean(filepath.Join(base, config.DatabasePath))
-	}
-	if config.AdventureRulesPath != "" && !filepath.IsAbs(config.AdventureRulesPath) {
-		config.AdventureRulesPath = filepath.Clean(filepath.Join(base, config.AdventureRulesPath))
-	}
-	if config.CompetitiveMapRulesPath != "" && !filepath.IsAbs(config.CompetitiveMapRulesPath) {
-		config.CompetitiveMapRulesPath = filepath.Clean(filepath.Join(base, config.CompetitiveMapRulesPath))
-	}
-	if config.RoleRulesPath != "" && !filepath.IsAbs(config.RoleRulesPath) {
-		config.RoleRulesPath = filepath.Clean(filepath.Join(base, config.RoleRulesPath))
-	}
-	if config.EquipmentSeedsPath != "" && !filepath.IsAbs(config.EquipmentSeedsPath) {
-		config.EquipmentSeedsPath = filepath.Clean(filepath.Join(base, config.EquipmentSeedsPath))
-	}
-	if config.CombineRecipesPath != "" && !filepath.IsAbs(config.CombineRecipesPath) {
-		config.CombineRecipesPath = filepath.Clean(filepath.Join(base, config.CombineRecipesPath))
-	}
-	if config.BreakEggRewardsPath != "" && !filepath.IsAbs(config.BreakEggRewardsPath) {
-		config.BreakEggRewardsPath = filepath.Clean(filepath.Join(base, config.BreakEggRewardsPath))
-	}
-	if config.ForgeRulesPath != "" && !filepath.IsAbs(config.ForgeRulesPath) {
-		config.ForgeRulesPath = filepath.Clean(filepath.Join(base, config.ForgeRulesPath))
-	}
-	if config.ItemImageAliasesPath != "" && !filepath.IsAbs(config.ItemImageAliasesPath) {
-		config.ItemImageAliasesPath = filepath.Clean(filepath.Join(base, config.ItemImageAliasesPath))
-	}
-	if config.GMAuthPath != "" {
-		if !filepath.IsAbs(config.GMAuthPath) {
-			config.GMAuthPath = filepath.Clean(filepath.Join(base, config.GMAuthPath))
-		}
-	}
+	config.DatabasePath = resolve(config.DatabasePath)
+	config.AdventureRulesPath = resolve(config.AdventureRulesPath)
+	config.CompetitiveMapRulesPath = resolve(config.CompetitiveMapRulesPath)
+	config.RoleRulesPath = resolve(config.RoleRulesPath)
+	config.EquipmentSeedsPath = resolve(config.EquipmentSeedsPath)
+	config.CombineRecipesPath = resolve(config.CombineRecipesPath)
+	config.BreakEggRewardsPath = resolve(config.BreakEggRewardsPath)
+	config.ForgeRulesPath = resolve(config.ForgeRulesPath)
+	config.ItemImageAliasesPath = resolve(config.ItemImageAliasesPath)
+	config.GMAuthPath = resolve(config.GMAuthPath)
+	config.NetworkSettingsPath = resolve(config.NetworkSettingsPath)
 	config.NetworkSettings = networksetup.Default()
 	if config.NetworkSettingsPath != "" {
-		if !filepath.IsAbs(config.NetworkSettingsPath) {
-			config.NetworkSettingsPath = filepath.Clean(filepath.Join(base, config.NetworkSettingsPath))
-		}
 		settings, loadErr := networksetup.Load(config.NetworkSettingsPath)
 		if loadErr != nil {
 			return Config{}, loadErr
 		}
 		config.NetworkSettings = settings
-		if !settings.RunsServer() {
-			return Config{}, fmt.Errorf("network mode %s does not run a local server; use the client launcher", settings.Mode)
-		}
 		if err := config.applyNetworkSettings(); err != nil {
 			return Config{}, err
 		}
@@ -363,7 +311,7 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, loadErr
 		}
 	}
-	if err := config.validate(base); err != nil {
+	if err := config.validate(); err != nil {
 		return Config{}, err
 	}
 	return config, nil
@@ -473,7 +421,7 @@ func (config *Config) applyNetworkSettings() error {
 	return nil
 }
 
-func (config *Config) validate(configBase string) error {
+func (config *Config) validate() error {
 	if config.MaxPacketSize < 1 || config.MaxPacketSize > 1024*1024 {
 		return fmt.Errorf("max_packet_bytes must be between 1 and 1048576")
 	}
@@ -491,17 +439,9 @@ func (config *Config) validate(configBase string) error {
 	if config.SeedUIN != 0 && (config.DatabasePath == "" || config.PlayerProfile == nil) {
 		return fmt.Errorf("seed_uin requires database_path and player_profile")
 	}
-	if config.EquipmentSeedsPath != "" && config.DatabasePath == "" {
-		return fmt.Errorf("equipment_seeds_path requires database_path")
-	}
-	if config.CombineRecipesPath != "" && config.DatabasePath == "" {
-		return fmt.Errorf("combine_recipes_path requires database_path")
-	}
-	if config.BreakEggRewardsPath != "" && config.DatabasePath == "" {
-		return fmt.Errorf("break_egg_rewards_path requires database_path")
-	}
-	if config.ForgeRulesPath != "" && config.DatabasePath == "" {
-		return fmt.Errorf("forge_rules_path requires database_path")
+	if config.DatabasePath == "" && (config.EquipmentSeedsPath != "" || config.CombineRecipesPath != "" ||
+		config.BreakEggRewardsPath != "" || config.ForgeRulesPath != "") {
+		return fmt.Errorf("inventory and crafting settings require database_path")
 	}
 	for candidateID, rewards := range config.CompetitiveBossRewards {
 		if strings.TrimSpace(candidateID) == "" {
@@ -510,7 +450,7 @@ func (config *Config) validate(configBase string) error {
 		if _, ok := mapdata.LookupCompetitiveBossCandidate(candidateID); !ok {
 			return fmt.Errorf("competitive_boss_rewards contains unknown candidate %q", candidateID)
 		}
-		if _, err := buildCompetitiveBossRewardItems(candidateID, rewards); err != nil {
+		if err := validateCompetitiveBossRewards(candidateID, rewards); err != nil {
 			return err
 		}
 	}
@@ -522,8 +462,8 @@ func (config *Config) validate(configBase string) error {
 		if err != nil {
 			return fmt.Errorf("gm_http_address: %w", err)
 		}
-		ip := net.ParseIP(host)
-		if ip == nil {
+		ip, parseErr := netip.ParseAddr(host)
+		if parseErr != nil || !ip.Is4() {
 			return fmt.Errorf("gm_http_address must bind an explicit IPv4 address")
 		}
 		if !ip.IsLoopback() && config.GMCredentials == nil {
@@ -580,110 +520,23 @@ func (config *Config) validate(configBase string) error {
 			return fmt.Errorf("duplicate listener %s", key)
 		}
 		seen[key] = struct{}{}
-		responseModes := 0
-		if listener.Response.AfterReceiveHex != "" {
-			responseModes++
+		if listener.Network != "tcp" && (listener.Response.dynamicQQTSession() || listener.Response.QQTDirectoryResponse) {
+			return fmt.Errorf("listener %q requires TCP for QQT session or directory responses", listener.Name)
 		}
-		if listener.Response.AfterReceiveFile != "" {
-			responseModes++
+		if listener.Response.QQTDirectoryResponse && config.DirectoryHall == nil {
+			return fmt.Errorf("listener %q qqt_directory_response requires directory_hall", listener.Name)
 		}
-		if listener.Response.EchoAfterReceive {
-			responseModes++
-		}
-		if listener.Response.QQTLoginSuccess || listener.Response.QQTRoomList || listener.Response.QQTPlayerList || listener.Response.QQTCreateRoomSuccess || listener.Response.QQTStartGameSuccess {
-			responseModes++
-		}
-		if responseModes > 1 {
-			return fmt.Errorf("listener %q sets multiple after-receive response modes", listener.Name)
-		}
-		if listener.Response.QQTLoginSuccess && listener.Network != "tcp" {
-			return fmt.Errorf("listener %q qqt_login_success is TCP-only", listener.Name)
-		}
-		if listener.Response.QQTDirectoryResponse {
-			if listener.Network != "tcp" {
-				return fmt.Errorf("listener %q qqt_directory_response is TCP-only", listener.Name)
-			}
-			if config.DirectoryHall == nil {
-				return fmt.Errorf("listener %q qqt_directory_response requires directory_hall", listener.Name)
-			}
-			if listener.Response.MaxSends != 0 {
-				return fmt.Errorf("listener %q qqt_directory_response is request-gated and must not set probe-only max_sends", listener.Name)
-			}
-		}
-		if listener.Response.QQTLoginSuccessCopies < 0 || listener.Response.QQTLoginSuccessCopies > 4 {
-			return fmt.Errorf("listener %q qqt_login_success_copies must be between 0 and 4", listener.Name)
-		}
-		if listener.Response.QQTLoginSuccessCopies != 0 && !listener.Response.QQTLoginSuccess {
-			return fmt.Errorf("listener %q qqt_login_success_copies requires qqt_login_success", listener.Name)
-		}
-		if listener.Response.QQTRoomList && listener.Network != "tcp" {
-			return fmt.Errorf("listener %q qqt_room_list is TCP-only", listener.Name)
-		}
-		if listener.Response.QQTPlayerList && listener.Network != "tcp" {
-			return fmt.Errorf("listener %q qqt_player_list is TCP-only", listener.Name)
-		}
-		if listener.Response.QQTCreateRoomSuccess && listener.Network != "tcp" {
-			return fmt.Errorf("listener %q qqt_create_room_success is TCP-only", listener.Name)
-		}
-		if listener.Response.QQTStartGameSuccess && listener.Network != "tcp" {
-			return fmt.Errorf("listener %q qqt_start_game_success is TCP-only", listener.Name)
-		}
-		if listener.Response.gameBeginEnabled() && !listener.Response.QQTStartGameSuccess {
+		if listener.Response.QQTGameBegin && !listener.Response.QQTStartGameSuccess {
 			return fmt.Errorf("listener %q qqt_game_begin requires qqt_start_game_success", listener.Name)
 		}
-		if listener.Response.QQTGameEventRelay && !listener.Response.gameBeginEnabled() {
+		if listener.Response.QQTGameEventRelay && !listener.Response.QQTGameBegin {
 			return fmt.Errorf("listener %q qqt_game_event_relay requires qqt_game_begin", listener.Name)
 		}
-		if listener.Response.QQTShopCatalog && listener.Network != "tcp" {
-			return fmt.Errorf("listener %q qqt_shop_catalog is TCP-only", listener.Name)
+		if listener.Response.QQTShopType2Session && !listener.Response.QQTLoginSuccess {
+			return fmt.Errorf("listener %q qqt_shop_type2_session requires qqt_login_success", listener.Name)
 		}
-		if listener.Response.QQTShopType2Session && (!listener.Response.QQTLoginSuccess || listener.Network != "tcp") {
-			return fmt.Errorf("listener %q qqt_shop_type2_session requires TCP qqt_login_success", listener.Name)
-		}
-		if listener.Response.QQTShopCatalog || listener.Response.QQTShopType2Session {
+		if listener.Response.shopEnabled() {
 			shopListeners = append(shopListeners, listener)
-		}
-		if listener.Response.MaxSends < 0 || listener.Response.MaxSends > 1000 {
-			return fmt.Errorf("listener %q response max_sends must be between 0 and 1000", listener.Name)
-		}
-		if listener.Response.AfterReceiveHex != "" {
-			response, err := hex.DecodeString(strings.Map(func(r rune) rune {
-				if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
-					return -1
-				}
-				return r
-			}, listener.Response.AfterReceiveHex))
-			if err != nil {
-				return fmt.Errorf("listener %q response hex: %w", listener.Name, err)
-			}
-			listener.response = response
-		}
-		if listener.Response.AfterReceiveFile != "" {
-			responsePath := listener.Response.AfterReceiveFile
-			if !filepath.IsAbs(responsePath) {
-				responsePath = filepath.Join(configBase, responsePath)
-			}
-			response, err := os.ReadFile(responsePath)
-			if err != nil {
-				return fmt.Errorf("listener %q response file: %w", listener.Name, err)
-			}
-			if len(response) > config.MaxPacketSize {
-				return fmt.Errorf("listener %q response file exceeds max_packet_bytes", listener.Name)
-			}
-			listener.response = response
-		}
-		if listener.Response.OnConnectHex != "" && listener.Network != "tcp" {
-			return fmt.Errorf("listener %q on_connect_hex is TCP-only", listener.Name)
-		}
-		if listener.Response.OnConnectHex != "" {
-			response, err := hex.DecodeString(strings.ReplaceAll(listener.Response.OnConnectHex, " ", ""))
-			if err != nil {
-				return fmt.Errorf("listener %q on-connect response hex: %w", listener.Name, err)
-			}
-			if len(response) > config.MaxPacketSize {
-				return fmt.Errorf("listener %q on-connect response exceeds max_packet_bytes", listener.Name)
-			}
-			listener.Response.OnConnectHex = hex.EncodeToString(response)
 		}
 	}
 	if len(shopListeners) != 0 {

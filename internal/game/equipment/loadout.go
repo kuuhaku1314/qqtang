@@ -1,12 +1,11 @@
 package equipment
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
+	"qqtang/internal/configjson"
 	"qqtang/internal/game/itemcatalog"
 	"qqtang/internal/protocol/game"
 )
@@ -153,30 +152,29 @@ type SeedItem struct {
 }
 
 func LoadSeeds(path string, catalog *Catalog) (SeedSet, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return SeedSet{}, fmt.Errorf("read equipment seeds: %w", err)
-	}
 	var seeds SeedSet
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&seeds); err != nil {
-		return SeedSet{}, fmt.Errorf("decode equipment seeds: %w", err)
+	if err := configjson.Load(path, &seeds); err != nil {
+		return SeedSet{}, fmt.Errorf("load equipment seeds: %w", err)
 	}
-	if seeds.SchemaVersion != 1 {
-		return SeedSet{}, fmt.Errorf("equipment seed schema_version %d, want 1", seeds.SchemaVersion)
+	if seeds.Seeds == nil {
+		return SeedSet{}, fmt.Errorf("equipment config requires a seeds array")
 	}
-	seenKeys := make(map[string]struct{})
+	type seedKey struct {
+		uin uint32
+		key string
+	}
+	seenKeys := make(map[seedKey]struct{})
 	for seedIndex := range seeds.Seeds {
 		seed := &seeds.Seeds[seedIndex]
 		seed.Key = strings.TrimSpace(seed.Key)
 		if seed.Key == "" || seed.UIN == 0 {
 			return SeedSet{}, fmt.Errorf("equipment seed %d requires a key and non-zero UIN", seedIndex)
 		}
-		if _, duplicate := seenKeys[seed.Key]; duplicate {
-			return SeedSet{}, fmt.Errorf("duplicate equipment seed key %q", seed.Key)
+		id := seedKey{seed.UIN, seed.Key}
+		if _, duplicate := seenKeys[id]; duplicate {
+			return SeedSet{}, fmt.Errorf("duplicate equipment seed key %q for UIN %d", seed.Key, seed.UIN)
 		}
-		seenKeys[seed.Key] = struct{}{}
+		seenKeys[id] = struct{}{}
 		owned := make(map[uint16]struct{}, len(seed.Inventory))
 		for itemIndex := range seed.Inventory {
 			item := &seed.Inventory[itemIndex]
@@ -186,9 +184,6 @@ func LoadSeeds(path string, catalog *Catalog) (SeedSet, error) {
 			definition, ok := catalog.Lookup(item.ItemID)
 			if !ok {
 				return SeedSet{}, fmt.Errorf("equipment seed %q item %d is not a client equipment item", seed.Key, item.ItemID)
-			}
-			if item.Name != "" && item.Name != definition.Name {
-				return SeedSet{}, fmt.Errorf("equipment seed %q item %d name %q, client catalog says %q", seed.Key, item.ItemID, item.Name, definition.Name)
 			}
 			item.Name = definition.Name
 			if _, duplicate := owned[item.ItemID]; duplicate {
@@ -231,8 +226,6 @@ func (catalog *Catalog) ProjectInventory(inventory []game.ItemInfo, assignments 
 	byID := make(map[uint16]byte)
 	for _, assignment := range assignments {
 		if assignment.RoleID != 0 {
-			// Last change wins defensively if a caller supplies corrupt legacy
-			// assignments. SQLite schema 7 prevents this ambiguity at rest.
 			byID[assignment.ItemID] = assignment.RoleID
 		}
 	}
@@ -256,14 +249,6 @@ func (catalog *Catalog) ProjectInventory(inventory []game.ItemInfo, assignments 
 		projected[index].ItemRoleID = roleID
 	}
 	return projected
-}
-
-// ProjectInventoryForRoom preserves the dedicated call site for the waiting
-// room, where Client+0x458240 compares ItemRoleID with the displayed role.
-// Schema 7 guarantees one active role per inventory item, so room and profile
-// projections now share the same ITEM_INFO representation.
-func (catalog *Catalog) ProjectInventoryForRoom(inventory []game.ItemInfo, assignments []Assignment) []game.ItemInfo {
-	return catalog.ProjectInventory(inventory, assignments)
 }
 
 // ItemIDsForRole returns the durable loadout projection used by the lobby's

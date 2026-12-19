@@ -764,7 +764,7 @@ func (server *Server) competitiveAIHasVirtualParticipant(gameID uint32, playerID
 
 func (server *Server) competitiveAIHasHitRequest(gameID uint32, hit game.PlayerExplodedEvent) bool {
 	runtime := server.competitiveAIRuntimeForGame(gameID)
-	return runtime != nil && runtime.hasHitRequest(hit, time.Now())
+	return runtime != nil && runtime.hasHitRequest(hit)
 }
 
 // commitCompetitiveAIHitConfirmation applies the authority's reliable 0x0FA5
@@ -2041,13 +2041,7 @@ func (runtime *liveCompetitiveAIRuntime) reserveHitRequest(hit game.PlayerExplod
 	}
 }
 
-func (runtime *liveCompetitiveAIRuntime) clearHitRequest(hit game.PlayerExplodedEvent) {
-	runtime.hitRequestMu.Lock()
-	delete(runtime.hitRequests, competitiveAIHitKey(hit))
-	runtime.hitRequestMu.Unlock()
-}
-
-func (runtime *liveCompetitiveAIRuntime) hasHitRequest(hit game.PlayerExplodedEvent, _ time.Time) bool {
+func (runtime *liveCompetitiveAIRuntime) hasHitRequest(hit game.PlayerExplodedEvent) bool {
 	if runtime == nil {
 		return false
 	}

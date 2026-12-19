@@ -3,12 +3,10 @@ package persistence
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"sort"
-	"time"
 
 	"qqtang/internal/game/craftcatalog"
 	"qqtang/internal/game/itemeffect"
@@ -112,35 +110,11 @@ func (store *PlayerStore) ExchangeInventoryItems(ctx context.Context, uin uint32
 		if required == 0 {
 			continue
 		}
-		var row game.ItemInfo
-		var storedID, quantity, status, roleID, effect, color, buyTime, availablePeriod int64
-		err = tx.QueryRowContext(ctx, `SELECT item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
-			FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, itemID).Scan(
-			&storedID, &quantity, &status, &roleID, &effect, &color, &buyTime, &availablePeriod,
-		)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("UIN %d item %d requires %d: %w", uin, itemID, required, ErrInventoryItemMissing)
-		}
+		row, err := consumeInventoryItemTx(ctx, tx, uin, itemID, uint32(required), nil)
 		if err != nil {
-			return nil, fmt.Errorf("load UIN %d item %d for exchange: %w", uin, itemID, err)
+			return nil, err
 		}
-		if quantity < 0 || uint64(quantity) < required {
-			return nil, fmt.Errorf("UIN %d item %d requires %d: %w", uin, itemID, required, ErrInventoryItemMissing)
-		}
-		row = game.ItemInfo{ItemID: uint16(storedID), NumOfItem: uint32(quantity), ItemStatus: byte(status), ItemRoleID: byte(roleID), ItemEffect: byte(effect), ItemColor: byte(color), BuyTime: uint32(buyTime), AvailPeriod: uint32(availablePeriod)}
-		remaining := uint64(quantity) - required
-		row.NumOfItem = uint32(remaining)
 		zeroTemplates[itemID] = row
-		if remaining == 0 {
-			if _, err = tx.ExecContext(ctx, `DELETE FROM player_loadouts WHERE uin = ? AND item_id = ?`, uin, itemID); err != nil {
-				return nil, fmt.Errorf("remove exhausted UIN %d item %d loadout: %w", uin, itemID, err)
-			}
-			if _, err = tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, itemID); err != nil {
-				return nil, fmt.Errorf("remove exhausted UIN %d item %d: %w", uin, itemID, err)
-			}
-		} else if _, err = tx.ExecContext(ctx, `UPDATE player_inventory SET quantity = ? WHERE uin = ? AND item_id = ?`, remaining, uin, itemID); err != nil {
-			return nil, fmt.Errorf("consume UIN %d item %d for exchange: %w", uin, itemID, err)
-		}
 	}
 	grantIDs := make([]uint16, 0, len(grantByID))
 	for itemID := range grantByID {
@@ -177,20 +151,11 @@ func (store *PlayerStore) ExchangeInventoryItems(ctx context.Context, uin uint32
 	}
 	changed := make([]game.ItemInfo, 0, len(ids))
 	for _, itemID := range ids {
-		var row game.ItemInfo
-		var storedID, quantity, status, roleID, effect, color, buyTime, availablePeriod int64
-		err = tx.QueryRowContext(ctx, `SELECT item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
-			FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, itemID).Scan(
-			&storedID, &quantity, &status, &roleID, &effect, &color, &buyTime, &availablePeriod,
-		)
+		row, err := readInventoryItem(ctx, tx, uin, itemID)
 		if errors.Is(err, sql.ErrNoRows) {
 			row = zeroTemplates[itemID]
-			row.ItemID = itemID
-			row.NumOfItem = 0
 		} else if err != nil {
 			return nil, fmt.Errorf("read exchanged item %d for UIN %d: %w", itemID, uin, err)
-		} else {
-			row = game.ItemInfo{ItemID: uint16(storedID), NumOfItem: uint32(quantity), ItemStatus: byte(status), ItemRoleID: byte(roleID), ItemEffect: byte(effect), ItemColor: byte(color), BuyTime: uint32(buyTime), AvailPeriod: uint32(availablePeriod)}
 		}
 		changed = append(changed, row)
 	}
@@ -242,41 +207,63 @@ func (store *PlayerStore) ConsumeInventoryItems(ctx context.Context, requests []
 	defer tx.Rollback()
 	result := make(map[uint32][]game.ItemInfo)
 	for _, key := range keys {
-		var itemID, quantity, status, roleID, effect, color, buyTime, availablePeriod int64
-		err = tx.QueryRowContext(ctx, `SELECT item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
-			FROM player_inventory WHERE uin = ? AND item_id = ?`, key.uin, key.itemID).Scan(
-			&itemID, &quantity, &status, &roleID, &effect, &color, &buyTime, &availablePeriod,
-		)
-		required := aggregated[key]
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("UIN %d item %d requires %d: %w", key.uin, key.itemID, required, ErrInventoryItemMissing)
-		}
+		item, err := consumeInventoryItemTx(ctx, tx, key.uin, key.itemID, uint32(aggregated[key]), nil)
 		if err != nil {
-			return nil, fmt.Errorf("load UIN %d item %d for consumption: %w", key.uin, key.itemID, err)
+			return nil, err
 		}
-		if quantity < 0 || uint64(quantity) < required {
-			return nil, fmt.Errorf("UIN %d item %d requires %d: %w", key.uin, key.itemID, required, ErrInventoryItemMissing)
-		}
-		remaining := uint64(quantity) - required
-		if remaining == 0 {
-			if _, err = tx.ExecContext(ctx, `DELETE FROM player_loadouts WHERE uin = ? AND item_id = ?`, key.uin, key.itemID); err != nil {
-				return nil, fmt.Errorf("remove exhausted UIN %d item %d loadout: %w", key.uin, key.itemID, err)
-			}
-			if _, err = tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ? AND item_id = ?`, key.uin, key.itemID); err != nil {
-				return nil, fmt.Errorf("remove exhausted UIN %d item %d: %w", key.uin, key.itemID, err)
-			}
-		} else if _, err = tx.ExecContext(ctx, `UPDATE player_inventory SET quantity = ? WHERE uin = ? AND item_id = ?`, remaining, key.uin, key.itemID); err != nil {
-			return nil, fmt.Errorf("consume UIN %d item %d: %w", key.uin, key.itemID, err)
-		}
-		result[key.uin] = append(result[key.uin], game.ItemInfo{
-			ItemID: uint16(itemID), NumOfItem: uint32(remaining), ItemStatus: byte(status), ItemRoleID: byte(roleID),
-			ItemEffect: byte(effect), ItemColor: byte(color), BuyTime: uint32(buyTime), AvailPeriod: uint32(availablePeriod),
-		})
+		result[key.uin] = append(result[key.uin], item)
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit inventory consumption: %w", err)
 	}
 	return result, nil
+}
+
+// ConsumePreparedItem checks the role and preparation state in the same
+// transaction as the debit. Exhausted items are removed before commit.
+func (store *PlayerStore) ConsumePreparedItem(ctx context.Context, uin uint32, roleID byte, itemID uint16) (game.ItemInfo, error) {
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return game.ItemInfo{}, err
+	}
+	defer tx.Rollback()
+	item, err := consumeInventoryItemTx(ctx, tx, uin, itemID, 1, &roleID)
+	if err != nil {
+		return game.ItemInfo{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return game.ItemInfo{}, err
+	}
+	return item, nil
+}
+
+func consumeInventoryItemTx(ctx context.Context, tx *sql.Tx, uin uint32, itemID uint16, required uint32, preparedRole *byte) (game.ItemInfo, error) {
+	if required == 0 {
+		return game.ItemInfo{}, fmt.Errorf("inventory debit must be positive")
+	}
+	item, err := readInventoryItem(ctx, tx, uin, itemID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return game.ItemInfo{}, fmt.Errorf("load item %d for UIN %d: %w", itemID, uin, err)
+	}
+	if item.NumOfItem < required {
+		return game.ItemInfo{}, fmt.Errorf("UIN %d item %d requires %d: %w", uin, itemID, required, ErrInventoryItemMissing)
+	}
+	if preparedRole != nil && !item.EquippedFor(*preparedRole) {
+		return game.ItemInfo{}, fmt.Errorf("item %d is not prepared for role %d", itemID, *preparedRole)
+	}
+	item.NumOfItem -= required
+	if item.NumOfItem == 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM player_loadouts WHERE uin = ? AND item_id = ?`, uin, itemID); err != nil {
+			return game.ItemInfo{}, err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, itemID)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE player_inventory SET quantity = ? WHERE uin = ? AND item_id = ?`, item.NumOfItem, uin, itemID)
+	}
+	if err != nil {
+		return game.ItemInfo{}, fmt.Errorf("consume item %d for UIN %d: %w", uin, itemID, err)
+	}
+	return item, nil
 }
 
 func (store *PlayerStore) SetInventoryItem(ctx context.Context, uin uint32, item game.ItemInfo) error {
@@ -295,13 +282,12 @@ func (store *PlayerStore) SetInventoryItem(ctx context.Context, uin uint32, item
 	if err = tx.QueryRowContext(ctx, `SELECT 1 FROM local_players WHERE uin = ?`, uin).Scan(&playerExists); err != nil {
 		return fmt.Errorf("inventory player UIN %d is unavailable: %w", uin, err)
 	}
-	if item.NumOfItem == 0 {
-		if _, err = tx.ExecContext(ctx, `DELETE FROM player_recipes WHERE uin = ? AND book_item_id = ?`, uin, item.ItemID); err != nil {
-			return fmt.Errorf("remove learned recipe for book %d: %w", item.ItemID, err)
-		}
+	if item.NumOfItem == 0 || item.ItemStatus == game.ItemStatusCollected {
 		if _, err = tx.ExecContext(ctx, `DELETE FROM player_loadouts WHERE uin = ? AND item_id = ?`, uin, item.ItemID); err != nil {
 			return fmt.Errorf("remove loadouts for item %d: %w", item.ItemID, err)
 		}
+	}
+	if item.NumOfItem == 0 {
 		if _, err = tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, item.ItemID); err != nil {
 			return fmt.Errorf("remove inventory item %d: %w", item.ItemID, err)
 		}
@@ -347,86 +333,21 @@ func (store *PlayerStore) LearnCombineRecipe(ctx context.Context, uin uint32, re
 		return game.ItemInfo{}, fmt.Errorf("begin learn recipe for UIN %d: %w", uin, err)
 	}
 	defer tx.Rollback()
-	var item game.ItemInfo
-	var itemID, quantity, status, roleID, effect, color, buyTime, availablePeriod int64
-	err = tx.QueryRowContext(ctx, `SELECT item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
-		FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, recipe.BookItemID).Scan(
-		&itemID, &quantity, &status, &roleID, &effect, &color, &buyTime, &availablePeriod,
-	)
-	if errors.Is(err, sql.ErrNoRows) || quantity == 0 {
-		return game.ItemInfo{}, fmt.Errorf("combine book %d: %w", recipe.BookItemID, ErrInventoryItemMissing)
-	}
-	if err != nil {
+	item, err := readInventoryItem(ctx, tx, uin, recipe.BookItemID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return game.ItemInfo{}, fmt.Errorf("load combine book %d: %w", recipe.BookItemID, err)
 	}
-	item = game.ItemInfo{
-		ItemID: uint16(itemID), NumOfItem: uint32(quantity), ItemStatus: game.ItemStatusLearnedRecipe, ItemRoleID: byte(roleID),
-		ItemEffect: byte(effect), ItemColor: byte(color), BuyTime: uint32(buyTime), AvailPeriod: uint32(availablePeriod),
+	if item.NumOfItem == 0 {
+		return game.ItemInfo{}, fmt.Errorf("combine book %d: %w", recipe.BookItemID, ErrInventoryItemMissing)
 	}
+	item.ItemStatus = game.ItemStatusLearnedRecipe
 	if _, err = tx.ExecContext(ctx, `UPDATE player_inventory SET item_status = ? WHERE uin = ? AND item_id = ?`, game.ItemStatusLearnedRecipe, uin, recipe.BookItemID); err != nil {
 		return game.ItemInfo{}, fmt.Errorf("mark combine book %d learned: %w", recipe.BookItemID, err)
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO player_recipes(uin, book_item_id, product_item_id, learned_utc)
-		VALUES(?, ?, ?, ?) ON CONFLICT(uin, product_item_id) DO UPDATE SET
-		book_item_id = excluded.book_item_id, learned_utc = excluded.learned_utc`,
-		uin, recipe.BookItemID, recipe.ProductItemID, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-		return game.ItemInfo{}, fmt.Errorf("persist learned combine recipe %d: %w", recipe.ProductItemID, err)
 	}
 	if err = tx.Commit(); err != nil {
 		return game.ItemInfo{}, fmt.Errorf("commit learned combine recipe %d: %w", recipe.ProductItemID, err)
 	}
 	return item, nil
-}
-
-// ReconcileLearnedRecipes maintains the normalized recipe index from the
-// inventory state that the original client owns. The v110 client learns a
-// scroll by sending ITEM_STATUS_CHANGE with status 4; it does not send a
-// separate server-only recipe-row command. Keeping this derivation in one
-// transaction also repairs saves created before the canonical path was known.
-func (store *PlayerStore) ReconcileLearnedRecipes(ctx context.Context, uin uint32, catalog *craftcatalog.CombineCatalog) error {
-	if store == nil || store.db == nil {
-		return fmt.Errorf("player store is nil")
-	}
-	if uin == 0 || catalog == nil || len(catalog.Recipes) == 0 {
-		return fmt.Errorf("recipe reconciliation requires a player and combine catalog")
-	}
-	tx, err := store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin learned recipe reconciliation for UIN %d: %w", uin, err)
-	}
-	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `DELETE FROM player_recipes
-		WHERE uin = ? AND NOT EXISTS (
-			SELECT 1 FROM player_inventory
-			WHERE player_inventory.uin = player_recipes.uin
-			  AND player_inventory.item_id = player_recipes.book_item_id
-			  AND player_inventory.quantity > 0
-			  AND player_inventory.item_status = ?
-		)`, uin, game.ItemStatusLearnedRecipe); err != nil {
-		return fmt.Errorf("remove stale learned recipes for UIN %d: %w", uin, err)
-	}
-	learnedUTC := time.Now().UTC().Format(time.RFC3339Nano)
-	for _, recipe := range catalog.Recipes {
-		if recipe.BookItemID == 0 || recipe.ProductItemID == 0 {
-			return fmt.Errorf("combine catalog contains an incomplete recipe")
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO player_recipes(uin, book_item_id, product_item_id, learned_utc)
-			SELECT ?, ?, ?, ?
-			WHERE EXISTS (
-				SELECT 1 FROM player_inventory
-				WHERE uin = ? AND item_id = ? AND quantity > 0 AND item_status = ?
-			)
-			ON CONFLICT(uin, product_item_id) DO UPDATE SET
-				book_item_id = excluded.book_item_id`,
-			uin, recipe.BookItemID, recipe.ProductItemID, learnedUTC,
-			uin, recipe.BookItemID, game.ItemStatusLearnedRecipe); err != nil {
-			return fmt.Errorf("index learned combine book %d for UIN %d: %w", recipe.BookItemID, uin, err)
-		}
-	}
-	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("commit learned recipe reconciliation for UIN %d: %w", uin, err)
-	}
-	return nil
 }
 
 // PurchaseInventoryItem commits the money deduction and account-item grant in
@@ -447,13 +368,9 @@ func (store *PlayerStore) PurchaseInventoryItem(ctx context.Context, uin uint32,
 	}
 	defer tx.Rollback()
 
-	var encoded string
-	if err = tx.QueryRowContext(ctx, `SELECT profile_json FROM local_players WHERE uin = ?`, uin).Scan(&encoded); err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("load purchase profile for UIN %d: %w", uin, err)
-	}
-	var profile game.PlayerProfile
-	if err = json.Unmarshal([]byte(encoded), &profile); err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("decode purchase profile for UIN %d: %w", uin, err)
+	profile, err := readProfileRecordTx(ctx, tx, uin)
+	if err != nil {
+		return game.PlayerProfile{}, err
 	}
 
 	var existing uint64
@@ -478,14 +395,7 @@ func (store *PlayerStore) PurchaseInventoryItem(ctx context.Context, uin uint32,
 		return game.PlayerProfile{}, err
 	}
 	profile.GameInfo.Money -= price
-	profileRecord := profile
-	profileRecord.Inventory = nil
-	updated, err := json.Marshal(profileRecord)
-	if err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("encode purchase profile for UIN %d: %w", uin, err)
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE local_players SET profile_json = ?, updated_utc = ? WHERE uin = ?`,
-		string(updated), time.Now().UTC().Format(time.RFC3339Nano), uin); err != nil {
+	if err = writeProfileRecordTx(ctx, tx, uin, profile); err != nil {
 		return game.PlayerProfile{}, fmt.Errorf("deduct purchase money for UIN %d: %w", uin, err)
 	}
 	item.NumOfItem = uint32(quantity)
@@ -510,17 +420,24 @@ func (store *PlayerStore) PurchaseInventoryItem(ctx context.Context, uin uint32,
 	return profile, nil
 }
 
-// InventoryItem returns one item from a stable loaded account snapshot.
 func (store *PlayerStore) InventoryItem(ctx context.Context, uin uint32, itemID uint16) (game.ItemInfo, bool, error) {
-	profile, err := store.Load(ctx, uin)
-	if err != nil {
-		return game.ItemInfo{}, false, err
-	}
-	index := sort.Search(len(profile.Inventory), func(index int) bool { return profile.Inventory[index].ItemID >= itemID })
-	if index >= len(profile.Inventory) || profile.Inventory[index].ItemID != itemID {
+	item, err := readInventoryItem(ctx, store.db, uin, itemID)
+	if errors.Is(err, sql.ErrNoRows) {
 		return game.ItemInfo{}, false, nil
 	}
-	return profile.Inventory[index], true, nil
+	return item, err == nil, err
+}
+
+func readInventoryItem(ctx context.Context, queryer rowQueryer, uin uint32, itemID uint16) (game.ItemInfo, error) {
+	return scanInventoryItem(queryer.QueryRowContext(ctx, `SELECT item_id, quantity, item_status, item_role_id,
+		item_effect, item_color, buy_time, available_period FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, itemID))
+}
+
+func scanInventoryItem(row interface{ Scan(...any) error }) (game.ItemInfo, error) {
+	var item game.ItemInfo
+	err := row.Scan(&item.ItemID, &item.NumOfItem, &item.ItemStatus, &item.ItemRoleID,
+		&item.ItemEffect, &item.ItemColor, &item.BuyTime, &item.AvailPeriod)
+	return item, err
 }
 
 // ApplyAvatarForge consumes the requested material and updates both durable
@@ -539,21 +456,9 @@ func (store *PlayerStore) ApplyAvatarForge(ctx context.Context, uin uint32, plan
 	}
 	defer tx.Rollback()
 
-	var target game.ItemInfo
-	var targetID, quantity, status, roleID, effect, color, buyTime, availablePeriod int64
-	err = tx.QueryRowContext(ctx, `SELECT item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
-		FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, plan.TargetItemID).Scan(
-		&targetID, &quantity, &status, &roleID, &effect, &color, &buyTime, &availablePeriod,
-	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return game.ItemInfo{}, 0, fmt.Errorf("avatar forge target %d: %w", plan.TargetItemID, ErrInventoryItemMissing)
-	}
-	if err != nil {
+	target, err := readInventoryItem(ctx, tx, uin, plan.TargetItemID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return game.ItemInfo{}, 0, fmt.Errorf("load avatar forge target %d: %w", plan.TargetItemID, err)
-	}
-	target = game.ItemInfo{
-		ItemID: uint16(targetID), NumOfItem: uint32(quantity), ItemStatus: byte(status), ItemRoleID: byte(roleID),
-		ItemEffect: byte(effect), ItemColor: byte(color), BuyTime: uint32(buyTime), AvailPeriod: uint32(availablePeriod),
 	}
 	if !target.Active() {
 		return game.ItemInfo{}, 0, fmt.Errorf("avatar forge target %d is inactive: %w", plan.TargetItemID, ErrInventoryItemMissing)
@@ -565,41 +470,24 @@ func (store *PlayerStore) ApplyAvatarForge(ctx context.Context, uin uint32, plan
 		)
 	}
 
-	var materialQuantity uint64
-	err = tx.QueryRowContext(ctx, `SELECT quantity FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, plan.MaterialItemID).Scan(&materialQuantity)
-	if errors.Is(err, sql.ErrNoRows) || materialQuantity < uint64(plan.MaterialQuantity) {
-		return game.ItemInfo{}, 0, fmt.Errorf("avatar forge material %d requires %d: %w", plan.MaterialItemID, plan.MaterialQuantity, ErrInventoryItemMissing)
-	}
+	material, err := consumeInventoryItemTx(ctx, tx, uin, plan.MaterialItemID, plan.MaterialQuantity, nil)
 	if err != nil {
-		return game.ItemInfo{}, 0, fmt.Errorf("load avatar forge material %d: %w", plan.MaterialItemID, err)
+		return game.ItemInfo{}, 0, fmt.Errorf("avatar forge: %w", err)
 	}
-
 	target.ItemEffect = plan.Effect
 	target.ItemColor = plan.Color
 	if _, err = tx.ExecContext(ctx, `UPDATE player_inventory SET item_effect = ?, item_color = ? WHERE uin = ? AND item_id = ?`,
 		target.ItemEffect, target.ItemColor, uin, target.ItemID); err != nil {
 		return game.ItemInfo{}, 0, fmt.Errorf("update avatar forge target %d: %w", target.ItemID, err)
 	}
-	remaining := materialQuantity - uint64(plan.MaterialQuantity)
-	if remaining == 0 {
-		if _, err = tx.ExecContext(ctx, `DELETE FROM player_loadouts WHERE uin = ? AND item_id = ?`, uin, plan.MaterialItemID); err != nil {
-			return game.ItemInfo{}, 0, fmt.Errorf("remove exhausted forge material loadout %d: %w", plan.MaterialItemID, err)
-		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, plan.MaterialItemID); err != nil {
-			return game.ItemInfo{}, 0, fmt.Errorf("remove exhausted forge material %d: %w", plan.MaterialItemID, err)
-		}
-	} else if _, err = tx.ExecContext(ctx, `UPDATE player_inventory SET quantity = ? WHERE uin = ? AND item_id = ?`, remaining, uin, plan.MaterialItemID); err != nil {
-		return game.ItemInfo{}, 0, fmt.Errorf("consume avatar forge material %d: %w", plan.MaterialItemID, err)
-	}
 	if err = tx.Commit(); err != nil {
 		return game.ItemInfo{}, 0, fmt.Errorf("commit avatar forge for UIN %d: %w", uin, err)
 	}
-	return target, uint32(remaining), nil
+	return target, material.NumOfItem, nil
 }
 
-// ApplyCombineRecipe performs the complete recipe transaction. Both the
-// server's learned-recipe index and the client's canonical book status are
-// checked so stale or constructed requests cannot bypass book use.
+// ApplyCombineRecipe checks the owned book and consumes materials in the same transaction.
+// Both learning commands persist the learned state directly in player_inventory.
 func (store *PlayerStore) ApplyCombineRecipe(ctx context.Context, uin uint32, recipe craftcatalog.CombineRecipe) ([]game.ItemInfo, error) {
 	if store == nil || store.db == nil || uin == 0 || recipe.ProductItemID == 0 || recipe.BookItemID == 0 || len(recipe.Materials) == 0 {
 		return nil, fmt.Errorf("combine requires a player and complete recipe")
@@ -609,44 +497,22 @@ func (store *PlayerStore) ApplyCombineRecipe(ctx context.Context, uin uint32, re
 		return nil, fmt.Errorf("begin combine for UIN %d: %w", uin, err)
 	}
 	defer tx.Rollback()
-	var bookQuantity uint64
-	var bookStatus uint64
-	bookErr := tx.QueryRowContext(ctx, `SELECT quantity, item_status FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, recipe.BookItemID).Scan(&bookQuantity, &bookStatus)
-	if bookErr != nil || bookQuantity == 0 || bookStatus != uint64(game.ItemStatusLearnedRecipe) {
+	var learned int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM player_inventory
+		WHERE uin = ? AND item_id = ? AND quantity > 0 AND item_status = ?`,
+		uin, recipe.BookItemID, game.ItemStatusLearnedRecipe).Scan(&learned)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("combine recipe %d requires learned book %d: %w", recipe.ProductItemID, recipe.BookItemID, ErrRecipeNotLearned)
 	}
-	var learned int
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM player_recipes WHERE uin = ? AND product_item_id = ?`, uin, recipe.ProductItemID).Scan(&learned)
-	if errors.Is(err, sql.ErrNoRows) {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO player_recipes(uin, book_item_id, product_item_id, learned_utc)
-			VALUES(?, ?, ?, ?) ON CONFLICT(uin, product_item_id) DO NOTHING`,
-			uin, recipe.BookItemID, recipe.ProductItemID, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-			return nil, fmt.Errorf("record learned combine recipe %d: %w", recipe.ProductItemID, err)
-		}
-	} else if err != nil {
-		return nil, fmt.Errorf("load learned combine recipe %d: %w", recipe.ProductItemID, err)
+	if err != nil {
+		return nil, fmt.Errorf("load combine book %d: %w", recipe.BookItemID, err)
 	}
 
 	changes := make([]game.ItemInfo, 0, len(recipe.Materials)+1)
 	for _, material := range recipe.Materials {
-		var quantity uint64
-		if err = tx.QueryRowContext(ctx, `SELECT quantity FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, material.ItemID).Scan(&quantity); err != nil {
-			return nil, fmt.Errorf("load combine material %d: %w", material.ItemID, ErrInventoryItemMissing)
-		}
-		if quantity < uint64(material.Quantity) {
-			return nil, fmt.Errorf("combine material %d requires %d, has %d: %w", material.ItemID, material.Quantity, quantity, ErrInventoryItemMissing)
-		}
-		remaining := quantity - uint64(material.Quantity)
-		item := game.NewPermanentItemInfo(material.ItemID, uint32(remaining))
-		if remaining == 0 {
-			if _, err = tx.ExecContext(ctx, `DELETE FROM player_loadouts WHERE uin = ? AND item_id = ?`, uin, material.ItemID); err != nil {
-				return nil, fmt.Errorf("remove exhausted combine material loadout %d: %w", material.ItemID, err)
-			}
-			if _, err = tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, material.ItemID); err != nil {
-				return nil, fmt.Errorf("remove exhausted combine material %d: %w", material.ItemID, err)
-			}
-		} else if _, err = tx.ExecContext(ctx, `UPDATE player_inventory SET quantity = ? WHERE uin = ? AND item_id = ?`, remaining, uin, material.ItemID); err != nil {
-			return nil, fmt.Errorf("consume combine material %d: %w", material.ItemID, err)
+		item, err := consumeInventoryItemTx(ctx, tx, uin, material.ItemID, uint32(material.Quantity), nil)
+		if err != nil {
+			return nil, fmt.Errorf("combine material: %w", err)
 		}
 		changes = append(changes, item)
 	}
@@ -654,22 +520,14 @@ func (store *PlayerStore) ApplyCombineRecipe(ctx context.Context, uin uint32, re
 		return nil, err
 	}
 
-	var productQuantity uint64
-	err = tx.QueryRowContext(ctx, `SELECT quantity FROM player_inventory WHERE uin = ? AND item_id = ?`, uin, recipe.ProductItemID).Scan(&productQuantity)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("load combine product %d: %w", recipe.ProductItemID, err)
-	}
-	productQuantity++
-	if productQuantity > math.MaxUint32 {
-		return nil, fmt.Errorf("combine product %d quantity exceeds uint32", recipe.ProductItemID)
-	}
-	product := game.NewPermanentItemInfo(recipe.ProductItemID, uint32(productQuantity))
-	if _, err = tx.ExecContext(ctx, `INSERT INTO player_inventory(
+	product, err := scanInventoryItem(tx.QueryRowContext(ctx, `INSERT INTO player_inventory(
 		uin, item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
-	) VALUES(?, ?, ?, 0, 0, 0, 0, ?, ?)
-	ON CONFLICT(uin, item_id) DO UPDATE SET quantity = excluded.quantity`,
-		uin, product.ItemID, product.NumOfItem, uint32(time.Now().Unix()), product.AvailPeriod); err != nil {
-		return nil, fmt.Errorf("grant combine product %d: %w", product.ItemID, err)
+	) VALUES(?, ?, 1, 0, 0, 0, 0, 0, ?)
+	ON CONFLICT(uin, item_id) DO UPDATE SET quantity = player_inventory.quantity + 1
+	RETURNING item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period`,
+		uin, recipe.ProductItemID, game.LocalPermanentAvailablePeriod))
+	if err != nil {
+		return nil, fmt.Errorf("grant combine product %d: %w", recipe.ProductItemID, err)
 	}
 	changes = append(changes, product)
 	if err = tx.Commit(); err != nil {
@@ -678,8 +536,8 @@ func (store *PlayerStore) ApplyCombineRecipe(ctx context.Context, uin uint32, re
 	return changes, nil
 }
 
-func (store *PlayerStore) loadInventory(ctx context.Context, uin uint32) ([]game.ItemInfo, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
+func loadInventory(ctx context.Context, tx *sql.Tx, uin uint32) ([]game.ItemInfo, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT item_id, quantity, item_status, item_role_id, item_effect, item_color, buy_time, available_period
 		FROM player_inventory WHERE uin = ? ORDER BY item_id`, uin)
 	if err != nil {
 		return nil, fmt.Errorf("load inventory for UIN %d: %w", uin, err)
@@ -687,14 +545,11 @@ func (store *PlayerStore) loadInventory(ctx context.Context, uin uint32) ([]game
 	defer rows.Close()
 	items := make([]game.ItemInfo, 0)
 	for rows.Next() {
-		var itemID, quantity, status, roleID, effect, color, buyTime, availablePeriod int64
-		if err := rows.Scan(&itemID, &quantity, &status, &roleID, &effect, &color, &buyTime, &availablePeriod); err != nil {
+		item, err := scanInventoryItem(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan inventory for UIN %d: %w", uin, err)
 		}
-		items = append(items, game.ItemInfo{
-			ItemID: uint16(itemID), NumOfItem: uint32(quantity), ItemStatus: byte(status), ItemRoleID: byte(roleID),
-			ItemEffect: byte(effect), ItemColor: byte(color), BuyTime: uint32(buyTime), AvailPeriod: uint32(availablePeriod),
-		})
+		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate inventory for UIN %d: %w", uin, err)

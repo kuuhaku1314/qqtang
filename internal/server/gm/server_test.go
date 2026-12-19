@@ -151,6 +151,11 @@ func TestGMAccountInventorySearchAndNativeIcon(t *testing.T) {
 	if ranked.Profile.GameInfo.Degree != 180 {
 		t.Fatalf("derived competitive degree = %d", ranked.Profile.GameInfo.Degree)
 	}
+	existing := game.NewPermanentItemInfo(22, 1)
+	existing.ItemStatus, existing.ItemColor, existing.ItemEffect = game.ItemStatusCollected, 2, 3
+	if err := store.SetInventoryItem(t.Context(), 3, existing); err != nil {
+		t.Fatal(err)
+	}
 	updated := requestJSON(t, httpServer.Client(), http.MethodPut, httpServer.URL+"/gm/api/accounts/3/inventory/22", `{"quantity":9}`)
 	if updated.StatusCode != http.StatusOK {
 		t.Fatalf("inventory status = %d: %s", updated.StatusCode, readBody(t, updated))
@@ -162,6 +167,10 @@ func TestGMAccountInventorySearchAndNativeIcon(t *testing.T) {
 	updated.Body.Close()
 	if detail.UIN != 3 || len(detail.Profile.Inventory) != 2 || detail.Profile.Inventory[0].ItemID != 22 || detail.Profile.Inventory[0].NumOfItem != 9 || detail.Profile.Inventory[1].ItemID != 99 {
 		t.Fatalf("updated detail = %+v", detail)
+	}
+	existing.NumOfItem = 9
+	if detail.Profile.Inventory[0] != existing {
+		t.Fatalf("quantity update replaced item metadata: %+v", detail.Profile.Inventory[0])
 	}
 	if len(detail.InventoryItems) != 1 || detail.InventoryItems[0].ID != 22 || detail.InventoryItems[0].Kind != "avatar-cosmetic" {
 		t.Fatalf("inventory metadata = %+v", detail.InventoryItems)
@@ -315,7 +324,7 @@ func TestGMRejectsOnlineAccountDeletion(t *testing.T) {
 	profile := game.DefaultPlayerProfile()
 	profile.PlayerID = 3
 	profile.Nickname = "糖三"
-	if err := store.Save(context.Background(), 3, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), 3, profile); err != nil {
 		t.Fatal(err)
 	}
 	catalog, _ := equipment.NewCatalog(nil)
@@ -359,7 +368,7 @@ func TestGMRejectsOnlineInventoryAndPetRemoval(t *testing.T) {
 	profile.PlayerID = uint16(uin)
 	profile.Nickname = "糖三"
 	profile.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(22, 1)}
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ApplyEquipmentChanges(context.Background(), uin, []equipment.Change{{

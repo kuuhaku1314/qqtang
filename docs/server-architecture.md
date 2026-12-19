@@ -9,7 +9,7 @@
 | [cmd/qqt-server](../cmd/qqt-server) | 服务端启动入口 |
 | [internal/server/probe](../internal/server/probe) | TCP/UDP 接入、身份校验、消息分发与客户端协议投影 |
 | [internal/server/application](../internal/server/application) | 账号、库存、社交、房间和结算用例 |
-| [internal/server/persistence](../internal/server/persistence) | SQLite 存储、迁移与事务 |
+| [internal/server/persistence](../internal/server/persistence) | SQLite 建表、存档读写与事务 |
 | [internal/server/gm](../internal/server/gm) | GM 管理接口和认证 |
 | [internal/server/networksetup](../internal/server/networksetup) | 网络配置、地址解析与客户端地址写入 |
 | [internal/protocol](../internal/protocol) | 协议类型、编解码、包络与加密 |
@@ -19,9 +19,21 @@
 
 协议适配层将请求转换为应用操作，并将结果编码给客户端。业务状态与事务由应用层和游戏模块处理；协议编解码集中在相应协议包中。
 
+## 启动与配置
+
+默认入口为 [server-directory-local-ui.json](../configs/server-directory-local-ui.json)。服务端从配置文件所在目录解析数据库、规则、模型和运行库的相对路径。
+
+规则文件均使用单个 JSON 对象。角色、探险、竞技地图、初始套装、砸蛋、锻造和 GM 图标配置中的版本号只作标注。修改这些文件时无需更新版本号或补齐资料来源。服务端仍检查字段名、类型、物品和地图引用、概率与数量范围。网络设置、GM 认证、客户端二进制格式和模型输入各有独立的格式要求。
+
+竞技 Boss 的 `chance_percent` 控制物品能否进入候选池。省略或填 100 时总是入池，填 0 时不入池。客户端再从候选池决定实际掉落。
+
 ## 账号与房间状态
 
 [PlayerService](../internal/server/application/player_service.go) 组织人物、库存和结算操作，通过仓储访问 SQLite。人物、装备、宠物及社交关系保存在数据库中，客户端消息是这些状态的协议投影。
+
+新库首次启动时按 `initial_accounts` 建立预设账号。已有账号只从数据库读取，登录时的角色和房间范围由当前会话及服务端配置决定。账号由创建流程分配唯一的玩家 ID，保存或结算不会重建已删除的账号。旧库升级前请备份，服务端按当前结构工作，不执行历史迁移。
+
+背包数量、收藏状态和卷轴学习状态保存在 `player_inventory`。合成会核对该账号持有的指定卷轴及其学习状态，再按配方扣料。穿戴关系由 `player_loadouts` 记录。物品状态 1 表示已启用，角色号 0 表示通用，状态 2 表示收藏，状态 4 表示卷轴已学习。GM 只改数量时保留其他属性。
 
 [World](../internal/server/application/world.go) 管理大厅和房间，包括成员、座位、队伍、准备状态以及开局和返回房间。TCP 会话保留连接身份和路由信息，房间成员关系由 World 管理。
 

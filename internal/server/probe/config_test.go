@@ -267,35 +267,9 @@ func TestLoadConfigRemoteHostBindsEveryGameAndShopListener(t *testing.T) {
 	}
 }
 
-func TestLoadConfigResponseHex(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "server.json")
-	data := []byte(`{"max_packet_bytes":64,"idle_timeout_ms":1000,"listeners":[{"name":"tcp","network":"tcp","address":"127.0.0.1:0","response":{"after_receive_hex":"01 02 ff"}}]}`)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	config, err := LoadConfig(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := config.Listeners[0].response; len(got) != 3 || got[0] != 1 || got[2] != 0xff {
-		t.Fatalf("unexpected response %x", got)
-	}
-}
-
-func TestLoadConfigRejectsMultipleAfterReceiveModes(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "server.json")
-	data := []byte(`{"listeners":[{"name":"tcp","network":"tcp","address":"127.0.0.1:0","response":{"after_receive_hex":"01","echo_after_receive":true}}]}`)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadConfig(path); err == nil {
-		t.Fatal("expected multiple response modes to be rejected")
-	}
-}
-
 func TestLoadConfigQQTLoginSuccess(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.json")
-	data := []byte(`{"listeners":[{"name":"game","network":"tcp","address":"127.0.0.1:18000","response":{"qqt_login_success":true,"qqt_login_success_copies":2}}]}`)
+	data := []byte(`{"listeners":[{"name":"game","network":"tcp","address":"127.0.0.1:18000","response":{"qqt_login_success":true}}]}`)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -306,9 +280,7 @@ func TestLoadConfigQQTLoginSuccess(t *testing.T) {
 	if !config.Listeners[0].Response.QQTLoginSuccess {
 		t.Fatal("qqt_login_success was not retained")
 	}
-	if config.Listeners[0].Response.QQTLoginSuccessCopies != 2 {
-		t.Fatalf("qqt_login_success_copies = %d", config.Listeners[0].Response.QQTLoginSuccessCopies)
-	}
+
 }
 
 func TestDirectoryHallConfigAddsDistinctShopAndDealServers(t *testing.T) {
@@ -442,17 +414,6 @@ func TestLoadConfigRejectsIncompleteNativeShopPair(t *testing.T) {
 	}
 }
 
-func TestLoadConfigRejectsQQTLoginCopiesWithoutLogin(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "server.json")
-	data := []byte(`{"listeners":[{"name":"game","network":"tcp","address":"127.0.0.1:18000","response":{"qqt_login_success_copies":2}}]}`)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadConfig(path); err == nil {
-		t.Fatal("expected login copies without qqt_login_success to be rejected")
-	}
-}
-
 func TestLoadConfigRejectsQQTLoginSuccessOnUDP(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.json")
 	data := []byte(`{"listeners":[{"name":"game","network":"udp","address":"127.0.0.1:18000","response":{"qqt_login_success":true}}]}`)
@@ -466,7 +427,7 @@ func TestLoadConfigRejectsQQTLoginSuccessOnUDP(t *testing.T) {
 
 func TestLoadConfigAllowsQQTLocalSessionResponses(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.json")
-	data := []byte(`{"listeners":[{"name":"game","network":"tcp","address":"127.0.0.1:18000","response":{"qqt_login_success":true,"qqt_room_list":true,"qqt_player_list":true,"qqt_create_room_success":true,"qqt_start_game_success":true,"qqt_adventure_game":true}}]}`)
+	data := []byte(`{"listeners":[{"name":"game","network":"tcp","address":"127.0.0.1:18000","response":{"qqt_login_success":true,"qqt_room_list":true,"qqt_player_list":true,"qqt_create_room_success":true,"qqt_start_game_success":true,"qqt_game_begin":true}}]}`)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -475,19 +436,19 @@ func TestLoadConfigAllowsQQTLocalSessionResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := config.Listeners[0].Response
-	if !response.QQTLoginSuccess || !response.QQTRoomList || !response.QQTPlayerList || !response.QQTCreateRoomSuccess || !response.QQTStartGameSuccess || !response.QQTAdventureGame {
+	if !response.QQTLoginSuccess || !response.QQTRoomList || !response.QQTPlayerList || !response.QQTCreateRoomSuccess || !response.QQTStartGameSuccess || !response.QQTGameBegin {
 		t.Fatalf("dynamic flags were not retained: %+v", response)
 	}
 }
 
-func TestLoadConfigRejectsAdventureGameWithoutStartGame(t *testing.T) {
+func TestLoadConfigRejectsGameBeginWithoutStartGame(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.json")
-	data := []byte(`{"listeners":[{"name":"game","network":"tcp","address":"127.0.0.1:18000","response":{"qqt_adventure_game":true}}]}`)
+	data := []byte(`{"listeners":[{"name":"game","network":"tcp","address":"127.0.0.1:18000","response":{"qqt_game_begin":true}}]}`)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadConfig(path); err == nil {
-		t.Fatal("expected qqt_adventure_game without qqt_start_game_success to be rejected")
+		t.Fatal("expected qqt_game_begin without qqt_start_game_success to be rejected")
 	}
 }
 
@@ -521,17 +482,6 @@ func TestLoadConfigRejectsQQTRoomListOnUDP(t *testing.T) {
 	}
 	if _, err := LoadConfig(path); err == nil {
 		t.Fatal("expected UDP dynamic room-list response to be rejected")
-	}
-}
-
-func TestLoadConfigRejectsInvalidResponseLimit(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "server.json")
-	data := []byte(`{"listeners":[{"name":"tcp","network":"tcp","address":"127.0.0.1:0","response":{"after_receive_hex":"01","max_sends":-1}}]}`)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadConfig(path); err == nil {
-		t.Fatal("expected invalid max_sends to fail")
 	}
 }
 

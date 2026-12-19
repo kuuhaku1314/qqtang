@@ -44,7 +44,7 @@ func TestItemIDsForRoleAreDeterministicAndRoleScoped(t *testing.T) {
 	}
 }
 
-func TestProjectInventoryForRoomUsesSingleCurrentRole(t *testing.T) {
+func TestProjectInventoryUsesSingleCurrentRole(t *testing.T) {
 	catalog, err := NewCatalog([]itemcatalog.Entry{{ID: 22, Index: 4, Name: "hat", Categories: []string{"cap"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestProjectInventoryForRoomUsesSingleCurrentRole(t *testing.T) {
 	assignments := []Assignment{
 		{RoleID: 7, Slot: SlotHeadFront, ItemID: 22},
 	}
-	projected := catalog.ProjectInventoryForRoom(inventory, assignments)
+	projected := catalog.ProjectInventory(inventory, assignments)
 	if len(projected) != 1 || projected[0].ItemStatus != 1 || projected[0].ItemRoleID != 7 {
 		t.Fatalf("room role projection = %+v", projected)
 	}
@@ -91,5 +91,16 @@ func TestLoadSeedsRejectsCategorySlotMismatch(t *testing.T) {
 	}
 	if _, err := LoadSeeds(path, catalog); err == nil {
 		t.Fatal("LoadSeeds accepted a cap in the foot slot")
+	}
+}
+
+func TestEquipmentSeedKeyIsScopedToAccount(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "loadouts.json")
+	data := `{"seeds":[{"key":"starter","uin":1},{"key":"starter","uin":2}]}`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSeeds(path, nil); err != nil {
+		t.Fatal(err)
 	}
 }

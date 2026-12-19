@@ -12,7 +12,6 @@ import (
 // explicit without hiding packet captures or structured events.
 type tcpSequenceDelivery struct {
 	connection                net.Conn
-	config                    ListenerConfig
 	session                   *connectionSession
 	connectionID              string
 	local                     string
@@ -45,9 +44,6 @@ type tcpFollowUpPacket struct {
 }
 
 func (server *Server) deliverTCPSequence(delivery tcpSequenceDelivery) bool {
-	if !server.takeResponse(delivery.config) {
-		return true
-	}
 	if len(delivery.beforeResponse) != 0 && !server.writeTCP(delivery.connection, delivery.connectionID, delivery.local, delivery.remote, delivery.beforeResponse, delivery.beforeResponseResult) {
 		return server.failDeliveredTCPSequence(delivery, delivery.beforeResponseResult)
 	}

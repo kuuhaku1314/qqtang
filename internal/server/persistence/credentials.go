@@ -10,31 +10,6 @@ import (
 	"qqtang/internal/accountauth"
 )
 
-func (store *PlayerStore) EnsureDefaultPassword(ctx context.Context, uin uint32) error {
-	configured, err := store.HasPassword(ctx, uin)
-	if err != nil {
-		return err
-	}
-	if configured {
-		return nil
-	}
-	verifier, err := accountauth.NewVerifier(accountauth.DefaultPassword)
-	if err != nil {
-		return err
-	}
-	tx, err := store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	// A GM reset may have completed after HasPassword. Bootstrap must never
-	// replace that explicit password with the default.
-	if err := insertCredential(ctx, tx, uin, verifier, false); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 func (store *PlayerStore) HasPassword(ctx context.Context, uin uint32) (bool, error) {
 	if store == nil || store.db == nil || uin == 0 {
 		return false, fmt.Errorf("password lookup requires a player store and non-zero UIN")
@@ -63,7 +38,7 @@ func (store *PlayerStore) SetPassword(ctx context.Context, uin uint32, password 
 		return fmt.Errorf("begin password update for UIN %d: %w", uin, err)
 	}
 	defer tx.Rollback()
-	if err := insertCredential(ctx, tx, uin, verifier, true); err != nil {
+	if err := saveCredential(ctx, tx, uin, verifier); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -105,17 +80,14 @@ func (store *PlayerStore) loadPasswordVerifier(ctx context.Context, uin uint32) 
 	return verifier, nil
 }
 
-func insertCredential(ctx context.Context, tx *sql.Tx, uin uint32, verifier accountauth.Verifier, replace bool) error {
+func saveCredential(ctx context.Context, tx *sql.Tx, uin uint32, verifier accountauth.Verifier) error {
 	if err := verifier.Validate(); err != nil {
 		return err
 	}
-	conflict := "DO NOTHING"
-	if replace {
-		conflict = `DO UPDATE SET iterations = excluded.iterations, salt = excluded.salt,
-			password_verifier = excluded.password_verifier, updated_utc = excluded.updated_utc`
-	}
-	statement := `INSERT INTO player_credentials(uin, iterations, salt, password_verifier, updated_utc)
-		VALUES(?, ?, ?, ?, ?) ON CONFLICT(uin) ` + conflict
+	const statement = `INSERT INTO player_credentials(uin, iterations, salt, password_verifier, updated_utc)
+		VALUES(?, ?, ?, ?, ?) ON CONFLICT(uin) DO UPDATE SET
+		iterations = excluded.iterations, salt = excluded.salt,
+		password_verifier = excluded.password_verifier, updated_utc = excluded.updated_utc`
 	if _, err := tx.ExecContext(ctx, statement, uin, verifier.Iterations, verifier.Salt, verifier.StoredKey, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return fmt.Errorf("save password verifier for UIN %d: %w", uin, err)
 	}

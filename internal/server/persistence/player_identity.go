@@ -39,33 +39,3 @@ func availablePlayerIDTx(ctx context.Context, tx *sql.Tx, uin uint32, preferred 
 	}
 	return 0, fmt.Errorf("native uint16 player ID space is exhausted")
 }
-
-// ensureUniquePlayerID repairs an old modulo collision before the account is
-// projected into a live session. Change only the identity field in the latest
-// persisted record; this is not an inventory/profile snapshot replacement.
-func (store *PlayerStore) ensureUniquePlayerID(ctx context.Context, uin uint32) (uint16, error) {
-	tx, err := store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	profile, err := readProfileRecordTx(ctx, tx, uin)
-	if err != nil {
-		return 0, err
-	}
-	id, err := availablePlayerIDTx(ctx, tx, uin, profile.PlayerID)
-	if err != nil {
-		return 0, err
-	}
-	if id == profile.PlayerID {
-		return id, nil
-	}
-	profile.PlayerID = id
-	if err := writeProfileRecordTx(ctx, tx, uin, profile); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
-	return id, nil
-}

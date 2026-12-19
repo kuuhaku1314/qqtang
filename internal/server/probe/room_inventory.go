@@ -19,14 +19,9 @@ func (server *Server) updateSessionItemStatuses(session *connectionSession, requ
 	if err != nil {
 		return err
 	}
-	updated, err := players.UpdateItemStatuses(context.Background(), session.UIN, session.selectedRoleID(), session.Profile, request.Items)
+	updated, err := players.UpdateItemStatuses(context.Background(), session.UIN, session.selectedRoleID(), request.Items)
 	if err != nil {
 		return err
-	}
-	if server.combineCatalog != nil {
-		if err := players.ReconcileLearnedRecipes(context.Background(), session.UIN, server.combineCatalog); err != nil {
-			return fmt.Errorf("reconcile learned recipes after item-status change: %w", err)
-		}
 	}
 	session.replaceProfile(updated)
 	server.syncPrimarySessionProfile(session, session.UIN, session.Profile)
@@ -81,7 +76,7 @@ func itemStatusChangesTouchCollection(inventory []game.ItemInfo, changes []game.
 func (server *Server) preparedMatchItems(profile game.PlayerProfile, roleID byte, scope itemeffect.Scope) ([]game.GameItemType, error) {
 	items := make([]game.GameItemType, 0, game.PlayerGameInfoMaxNewItemTypes)
 	for _, item := range profile.ToLocalLoginConfig().Items {
-		if !item.Active() || item.ItemStatus == 0 || (item.ItemRoleID != 0 && item.ItemRoleID != roleID) {
+		if !item.EquippedFor(roleID) {
 			continue
 		}
 		// ITEM_INFO status is shared by two client systems: role cosmetics and
@@ -153,7 +148,7 @@ func (server *Server) consumeSessionPreparedItem(session *connectionSession, use
 		if actor == session {
 			actorUIN = session.UIN
 		}
-		updated, remaining, err := players.ConsumePreparedItem(context.Background(), actorUIN, actor.routingRoleID(), game.PlayerProfile{}, uint16(use.ItemID))
+		updated, remaining, err := players.ConsumePreparedItem(context.Background(), actorUIN, actor.routingRoleID(), uint16(use.ItemID))
 		if err != nil {
 			return game.ItemInfo{}, nil, err
 		}
@@ -172,7 +167,7 @@ func (server *Server) consumeSessionPreparedItem(session *connectionSession, use
 		return game.ItemInfo{}, nil, fmt.Errorf("prepared-use-prop proxy requires the persistent player store")
 	}
 	for _, item := range actor.Profile.Inventory {
-		if item.ItemID == uint16(use.ItemID) && item.Active() && item.ItemStatus != 0 && (item.ItemRoleID == 0 || item.ItemRoleID == actor.selectedRoleID()) {
+		if item.ItemID == uint16(use.ItemID) && item.EquippedFor(actor.selectedRoleID()) {
 			if err := actor.Profile.SetPermanentInventoryItem(item.ItemID, item.NumOfItem-1); err != nil {
 				return game.ItemInfo{}, nil, err
 			}

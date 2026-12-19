@@ -36,21 +36,6 @@ type tcpDispatchOutcome struct {
 	keepConnection               bool
 }
 
-func newTCPDispatchOutcome(config ListenerConfig, data []byte) tcpDispatchOutcome {
-	outcome := tcpDispatchOutcome{
-		response:            config.response,
-		result:              "preset",
-		followUpResult:      "qqt_game_begin",
-		startFollowUpResult: "qqt_second_followup",
-		keepConnection:      true,
-	}
-	if config.Response.EchoAfterReceive {
-		outcome.response = data
-		outcome.result = "echo"
-	}
-	return outcome
-}
-
 func (outcome *tcpDispatchOutcome) available() bool {
 	return len(outcome.response) == 0
 }
@@ -123,7 +108,11 @@ func (outcome *tcpDispatchOutcome) applyGameEvent(result gameEventMessageResult)
 // order. Each stage owns exactly one family; this replaces the former
 // command-by-command conditional block in the socket loop.
 func (server *Server) dispatchTCPMessage(config ListenerConfig, session *connectionSession, connectionID, local, remote string, data []byte) tcpDispatchOutcome {
-	outcome := newTCPDispatchOutcome(config, data)
+	outcome := tcpDispatchOutcome{
+		followUpResult:      "qqt_game_begin",
+		startFollowUpResult: "qqt_second_followup",
+		keepConnection:      true,
+	}
 	server.dispatchDirectoryStage(config, session, connectionID, remote, data, &outcome)
 	server.dispatchShopStages(config, session, connectionID, data, &outcome)
 	server.dispatchLoginStages(config, session, connectionID, remote, data, &outcome)
@@ -340,7 +329,7 @@ func (server *Server) dispatchChatStage(config ListenerConfig, session *connecti
 }
 
 func (server *Server) dispatchItemStatusStage(config ListenerConfig, session *connectionSession, connectionID string, data []byte, outcome *tcpDispatchOutcome) {
-	if !outcome.available() || !(config.Response.gameBeginEnabled() || config.Response.QQTShopType2Session) {
+	if !outcome.available() || !(config.Response.QQTGameBegin || config.Response.QQTShopType2Session) {
 		return
 	}
 	request, err := game.DecodeLocalItemStatusChangeRequest(data)

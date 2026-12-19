@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	configPath := flag.String("config", "configs/server.json", "server configuration")
+	configPath := flag.String("config", "configs/server-directory-local-ui.json", "server configuration")
 	gmUsername := flag.String("gm-username", "", "GM username to save before startup (requires -gm-password-stdin)")
 	gmPasswordStdin := flag.Bool("gm-password-stdin", false, "read the GM password from stdin and save its salted verifier")
 	flag.Parse()

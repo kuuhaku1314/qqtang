@@ -2,15 +2,13 @@ package roledata
 
 import (
 	cryptorand "crypto/rand"
-	"encoding/json"
 	"fmt"
 	"io"
 	"math/big"
-	"os"
 	"strings"
-)
 
-const rulesSchemaVersion = 2
+	"qqtang/internal/configjson"
+)
 
 // BunHeadRoleID is the concrete competitive role represented by the bun-card
 // bonus. The card itself remains an ordinary account inventory item; only this
@@ -44,15 +42,9 @@ func LoadRules(path string) (*Rules, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, fmt.Errorf("role rules path is empty")
 	}
-	encoded, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read role rules: %w", err)
-	}
 	var rules Rules
-	decoder := json.NewDecoder(strings.NewReader(string(encoded)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&rules); err != nil {
-		return nil, fmt.Errorf("decode role rules: %w", err)
+	if err := configjson.Load(path, &rules); err != nil {
+		return nil, fmt.Errorf("load role rules: %w", err)
 	}
 	if err := rules.initialize(); err != nil {
 		return nil, err
@@ -63,9 +55,6 @@ func LoadRules(path string) (*Rules, error) {
 func (rules *Rules) initialize() error {
 	if rules == nil {
 		return fmt.Errorf("role rules are nil")
-	}
-	if rules.SchemaVersion != rulesSchemaVersion {
-		return fmt.Errorf("role rules schema_version %d, want %d", rules.SchemaVersion, rulesSchemaVersion)
 	}
 	if rules.RandomPlaceholderRoleID == 0 {
 		return fmt.Errorf("role rules random_placeholder_role_id must be non-zero")

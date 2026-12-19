@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
@@ -21,10 +22,11 @@ import (
 	"qqtang/internal/protocol/qqtea"
 )
 
-func TestTCPProbeCapturesAndResponds(t *testing.T) {
+func TestTCPDirectoryCapturesRequestAndResponse(t *testing.T) {
 	config := Config{
-		CaptureRoot: t.TempDir(), MaxPacketSize: 64, IdleTimeoutMS: 2000,
-		Listeners: []ListenerConfig{{Name: "test", Network: "tcp", Address: "127.0.0.1:0", response: []byte{0xaa, 0x55}}},
+		CaptureRoot: t.TempDir(), MaxPacketSize: 1024, IdleTimeoutMS: 2000,
+		DirectoryHall: &DirectoryHallConfig{ServerIP: "127.0.0.1", ServerPort: 18000, ServerUDPPort: 18000},
+		Listeners:     []ListenerConfig{{Name: "test", Network: "tcp", Address: "127.0.0.1:0", Response: ResponseConfig{QQTDirectoryResponse: true}}},
 	}
 	server, err := New(config)
 	if err != nil {
@@ -40,15 +42,26 @@ func TestTCPProbeCapturesAndResponds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := connection.Write([]byte{1, 2, 3}); err != nil {
+	defer connection.Close()
+	if err := connection.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	response := make([]byte, 2)
-	if _, err := connection.Read(response); err != nil {
+	request := testLocalRoutedPacket(t, localDirectoryRequestCommand, localDirectoryRequestRoute, localDirectoryRequestMarker, localDirectoryRequestSectionID, 1_000_001)
+	if _, err := connection.Write(request); err != nil {
 		t.Fatal(err)
 	}
-	if response[0] != 0xaa || response[1] != 0x55 {
-		t.Fatalf("unexpected response %x", response)
+	var header [4]byte
+	if _, err := io.ReadFull(connection, header[:]); err != nil {
+		t.Fatal(err)
+	}
+	size := binary.BigEndian.Uint32(header[:])
+	if size <= 4 || size > 65536 {
+		t.Fatalf("unexpected directory packet size %d", size)
+	}
+	response := make([]byte, size)
+	copy(response, header[:])
+	if _, err := io.ReadFull(connection, response[4:]); err != nil {
+		t.Fatal(err)
 	}
 	_ = connection.Close()
 	cancel()
@@ -76,10 +89,10 @@ func TestTCPProbeCapturesAndResponds(t *testing.T) {
 	if len(records) != 2 {
 		t.Fatalf("want 2 capture records, got %d", len(records))
 	}
-	if records[0].Direction != "client_to_server" || records[0].Hex != "010203" {
+	if records[0].Direction != "client_to_server" || records[0].Hex != hex.EncodeToString(request) {
 		t.Fatalf("unexpected receive record %+v", records[0])
 	}
-	if records[1].Direction != "server_to_client" || records[1].Hex != "aa55" {
+	if records[1].Direction != "server_to_client" || records[1].Hex != hex.EncodeToString(response) {
 		t.Fatalf("unexpected send record %+v", records[1])
 	}
 }
@@ -103,86 +116,6 @@ func TestAdventurePVEBossDataSelectsConfiguredCountDeterministically(t *testing.
 	}
 	if got.Bosses[0].NormalItems[0] != want.Bosses[0].NormalItems[0] {
 		t.Fatalf("same seed selected %v, want %v", got.Bosses[0].NormalItems[0], want.Bosses[0].NormalItems[0])
-	}
-}
-
-func TestTCPProbeEchoesReceivedBytes(t *testing.T) {
-	config := Config{
-		CaptureRoot: t.TempDir(), MaxPacketSize: 64, IdleTimeoutMS: 2000,
-		Listeners: []ListenerConfig{{
-			Name: "echo", Network: "tcp", Address: "127.0.0.1:0",
-			Response: ResponseConfig{EchoAfterReceive: true},
-		}},
-	}
-	server, err := New(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	if err := server.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	connection, err := net.DialTimeout("tcp", server.Addresses()[0].Address, time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []byte{0x00, 0x03, 0x7f}
-	if _, err := connection.Write(want); err != nil {
-		t.Fatal(err)
-	}
-	got := make([]byte, len(want))
-	if _, err := connection.Read(got); err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(want) {
-		t.Fatalf("unexpected echo %x", got)
-	}
-	_ = connection.Close()
-	cancel()
-	if err := server.Wait(); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestTCPProbeLimitsResponsesAcrossConnections(t *testing.T) {
-	config := Config{
-		CaptureRoot: t.TempDir(), MaxPacketSize: 64, IdleTimeoutMS: 2000,
-		Listeners: []ListenerConfig{{
-			Name: "limited", Network: "tcp", Address: "127.0.0.1:0",
-			Response: ResponseConfig{MaxSends: 1}, response: []byte{0xAA},
-		}},
-	}
-	server, err := New(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	if err := server.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	address := server.Addresses()[0].Address
-	for index := 0; index < 2; index++ {
-		connection, dialErr := net.DialTimeout("tcp", address, time.Second)
-		if dialErr != nil {
-			t.Fatal(dialErr)
-		}
-		if _, writeErr := connection.Write([]byte{byte(index)}); writeErr != nil {
-			t.Fatal(writeErr)
-		}
-		_ = connection.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
-		buffer := make([]byte, 1)
-		_, readErr := connection.Read(buffer)
-		if index == 0 && (readErr != nil || buffer[0] != 0xAA) {
-			t.Fatalf("first response = %X, %v", buffer, readErr)
-		}
-		if index == 1 && readErr == nil {
-			t.Fatal("second connection unexpectedly received a response")
-		}
-		_ = connection.Close()
-	}
-	cancel()
-	if err := server.Wait(); err != nil {
-		t.Fatal(err)
 	}
 }
 

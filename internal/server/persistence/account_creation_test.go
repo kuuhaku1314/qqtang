@@ -62,7 +62,9 @@ func TestAccountCreationLimitPreservesExistingLongNickname(t *testing.T) {
 	defer store.Close()
 	profile := game.DefaultPlayerProfile()
 	profile.Nickname = strings.Repeat("糖", 10)
-	// Save a legacy profile without going through the new-account entry point.
+	if _, err := store.LoadOrCreate(t.Context(), 1000001, game.DefaultPlayerProfile()); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Save(t.Context(), 1000001, profile); err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +91,6 @@ func TestAccountCreationConflictPreservesProfileInventoryAndPassword(t *testing.
 	replacement.Nickname = "replacement"
 	if err := store.CreateAccount(t.Context(), uin, replacement, "second123"); !errors.Is(err, ErrAccountExists) {
 		t.Fatalf("duplicate create = %v", err)
-	}
-	if err := store.EnsureDefaultPassword(t.Context(), uin); err != nil {
-		t.Fatal(err)
 	}
 	stored, err := store.Load(t.Context(), uin)
 	if err != nil {

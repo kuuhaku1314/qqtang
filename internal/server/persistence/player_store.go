@@ -51,6 +51,10 @@ var (
 	ErrFriendLimitReached          = errors.New("friend limit is reached")
 )
 
+type rowQueryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 type PlayerStore struct {
 	db *sql.DB
 }
@@ -62,50 +66,34 @@ func OpenPlayerStore(path string) (*PlayerStore, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create SQLite directory: %w", err)
 	}
-	db, err := sql.Open("sqlite", path)
+	// Both pragmas are connection-local. A replacement connection must enforce
+	// the same cascades and busy timeout as the one that initialized the schema.
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, fmt.Errorf("open SQLite player store: %w", err)
 	}
 	db.SetMaxOpenConns(1)
 	store := &PlayerStore{db: db}
-	if err := store.normalize(context.Background()); err != nil {
+	if err := store.initSchema(context.Background()); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return store, nil
 }
 
-// LoadOrCreate keeps JSON as the editable seed format while making SQLite the
-// runtime source of truth after the first login for a local UIN.
+// LoadOrCreate seeds a missing account. An existing account is read-only here.
 func (store *PlayerStore) LoadOrCreate(ctx context.Context, uin uint32, seed game.PlayerProfile) (game.PlayerProfile, error) {
 	profile, err := store.Load(ctx, uin)
-	if err == nil {
-		profile.PlayerID, err = store.ensureUniquePlayerID(ctx, uin)
-		if err != nil {
-			return game.PlayerProfile{}, err
-		}
-		if err := store.EnsureDefaultPassword(ctx, uin); err != nil {
-			return game.PlayerProfile{}, err
-		}
-		return profile, nil
-	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return game.PlayerProfile{}, err
+		return profile, err
 	}
-	if err := seed.Validate(); err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("validate seed profile: %w", err)
-	}
-	if err := store.CreateAccount(ctx, uin, seed, accountauth.DefaultPassword); err != nil {
-		if errors.Is(err, ErrAccountExists) {
-			return store.Load(ctx, uin)
-		}
+	if err := store.CreateAccount(ctx, uin, seed, accountauth.DefaultPassword); err != nil && !errors.Is(err, ErrAccountExists) {
 		return game.PlayerProfile{}, err
 	}
 	return store.Load(ctx, uin)
 }
 
-// CreateAccount inserts profile, inventory and credentials together. The
-// unique UIN is claimed before saveProfileTx can update any existing rows.
+// CreateAccount is the only writer that inserts an account and assigns its native ID.
 func (store *PlayerStore) CreateAccount(ctx context.Context, uin uint32, profile game.PlayerProfile, password string) error {
 	if uin == 0 {
 		return fmt.Errorf("player UIN must be non-zero")
@@ -132,9 +120,17 @@ func (store *PlayerStore) CreateAccount(ctx context.Context, uin uint32, profile
 		return fmt.Errorf("begin account creation for UIN %d: %w", uin, err)
 	}
 	defer tx.Rollback()
+	profile.PlayerID, err = availablePlayerIDTx(ctx, tx, uin, profile.PlayerID)
+	if err != nil {
+		return err
+	}
+	encoded, err := encodeProfileRecord(profile)
+	if err != nil {
+		return err
+	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := tx.ExecContext(ctx, `INSERT INTO local_players(uin, profile_json, created_utc, updated_utc)
-		VALUES(?, '{}', ?, ?) ON CONFLICT(uin) DO NOTHING`, uin, now, now)
+		VALUES(?, ?, ?, ?) ON CONFLICT(uin) DO NOTHING`, uin, encoded, now, now)
 	if err != nil {
 		return fmt.Errorf("create account UIN %d: %w", uin, err)
 	}
@@ -145,14 +141,10 @@ func (store *PlayerStore) CreateAccount(ctx context.Context, uin uint32, profile
 	if inserted == 0 {
 		return ErrAccountExists
 	}
-	profile.PlayerID, err = availablePlayerIDTx(ctx, tx, uin, profile.PlayerID)
-	if err != nil {
+	if err := replaceInventoryTx(ctx, tx, uin, profile.Inventory); err != nil {
 		return err
 	}
-	if err := saveProfileTx(ctx, tx, uin, profile); err != nil {
-		return err
-	}
-	if err := insertCredential(ctx, tx, uin, verifier, false); err != nil {
+	if err := saveCredential(ctx, tx, uin, verifier); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -165,25 +157,22 @@ func (store *PlayerStore) Load(ctx context.Context, uin uint32) (game.PlayerProf
 	if uin == 0 {
 		return game.PlayerProfile{}, fmt.Errorf("player UIN must be non-zero")
 	}
-	var encoded string
-	if err := store.db.QueryRowContext(ctx, `SELECT profile_json FROM local_players WHERE uin = ?`, uin).Scan(&encoded); err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("load profile for UIN %d: %w", uin, err)
+	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return game.PlayerProfile{}, fmt.Errorf("begin profile read for UIN %d: %w", uin, err)
 	}
-	var profile game.PlayerProfile
-	if err := json.Unmarshal([]byte(encoded), &profile); err != nil {
-		return game.PlayerProfile{}, fmt.Errorf("decode persisted profile for UIN %d: %w", uin, err)
-	}
-	// Character selection belongs to the authenticated client session. Ignore
-	// legacy profile_json values that persisted it before this boundary was
-	// made explicit; REQUEST_LOGIN supplies the current value.
-	profile.GameInfo.RoleID = 0
-	if err := store.projectKinMembership(ctx, uin, &profile); err != nil {
+	defer tx.Rollback()
+	profile, err := readProfileRecordTx(ctx, tx, uin)
+	if err != nil {
 		return game.PlayerProfile{}, err
 	}
-	if err := store.projectMarriage(ctx, uin, &profile); err != nil {
+	if err := projectKinMembership(ctx, tx, uin, &profile); err != nil {
 		return game.PlayerProfile{}, err
 	}
-	items, err := store.loadInventory(ctx, uin)
+	if err := projectMarriage(ctx, tx, uin, &profile); err != nil {
+		return game.PlayerProfile{}, err
+	}
+	items, err := loadInventory(ctx, tx, uin)
 	if err != nil {
 		return game.PlayerProfile{}, err
 	}
@@ -233,49 +222,18 @@ func (store *PlayerStore) Delete(ctx context.Context, uin uint32) (bool, error) 
 		return false, fmt.Errorf("begin delete player UIN %d: %w", uin, err)
 	}
 	defer tx.Rollback()
-	var ownedKin uint32
-	if queryErr := tx.QueryRowContext(ctx, `SELECT kin_index FROM kin_families WHERE owner_uin = ?`, uin).Scan(&ownedKin); queryErr == nil {
-		rows, listErr := tx.QueryContext(ctx, `SELECT uin FROM kin_members WHERE kin_index = ? AND uin <> ?`, ownedKin, uin)
-		if listErr != nil {
-			return false, fmt.Errorf("list kin %d members before deleting owner: %w", ownedKin, listErr)
-		}
-		var members []uint32
-		for rows.Next() {
-			var memberUIN uint32
-			if scanErr := rows.Scan(&memberUIN); scanErr != nil {
-				rows.Close()
-				return false, fmt.Errorf("scan kin %d member before deleting owner: %w", ownedKin, scanErr)
-			}
-			members = append(members, memberUIN)
-		}
-		if rowsErr := rows.Err(); rowsErr != nil {
-			rows.Close()
-			return false, fmt.Errorf("iterate kin %d members before deleting owner: %w", ownedKin, rowsErr)
-		}
-		rows.Close()
-		for _, memberUIN := range members {
-			if updateErr := updateProfileKinTx(ctx, tx, memberUIN, 0, "", game.KinFlagID{}); updateErr != nil {
-				return false, updateErr
-			}
-		}
-		if _, deleteErr := tx.ExecContext(ctx, `DELETE FROM kin_families WHERE kin_index = ?`, ownedKin); deleteErr != nil {
-			return false, fmt.Errorf("dismiss kin %d before deleting owner: %w", ownedKin, deleteErr)
-		}
-	} else if !errors.Is(queryErr, sql.ErrNoRows) {
-		return false, fmt.Errorf("check owned kin for UIN %d: %w", uin, queryErr)
+	// Dismissing an owned kin cascades to its members. For a regular member,
+	// advance only the surviving family's list revision before deleting the UIN.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM kin_families WHERE owner_uin = ?`, uin); err != nil {
+		return false, fmt.Errorf("dismiss kin before deleting owner %d: %w", uin, err)
 	}
-	var memberKin uint32
-	memberQueryErr := tx.QueryRowContext(ctx, `SELECT kin_index FROM kin_members WHERE uin = ?`, uin).Scan(&memberKin)
+	if _, err := tx.ExecContext(ctx, `UPDATE kin_families SET list_update = list_update + 1, updated_utc = ?
+		WHERE kin_index = (SELECT kin_index FROM kin_members WHERE uin = ?)`, time.Now().UTC().Format(time.RFC3339Nano), uin); err != nil {
+		return false, fmt.Errorf("advance member list before deleting UIN %d: %w", uin, err)
+	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM local_players WHERE uin = ?`, uin)
 	if err != nil {
 		return false, fmt.Errorf("delete player UIN %d: %w", uin, err)
-	}
-	if memberQueryErr == nil && memberKin != ownedKin {
-		if _, err = tx.ExecContext(ctx, `UPDATE kin_families SET list_update = list_update + 1, updated_utc = ? WHERE kin_index = ?`, time.Now().UTC().Format(time.RFC3339Nano), memberKin); err != nil {
-			return false, fmt.Errorf("advance kin %d member list after deleting UIN %d: %w", memberKin, uin, err)
-		}
-	} else if memberQueryErr != nil && !errors.Is(memberQueryErr, sql.ErrNoRows) {
-		return false, fmt.Errorf("check kin membership for UIN %d: %w", uin, memberQueryErr)
 	}
 	count, err := result.RowsAffected()
 	if err != nil {
@@ -300,39 +258,38 @@ func readProfileRecordTx(ctx context.Context, tx *sql.Tx, uin uint32) (game.Play
 	return profile, nil
 }
 
-func writeProfileRecordTx(ctx context.Context, tx *sql.Tx, uin uint32, profile game.PlayerProfile) error {
-	profile.Inventory = nil
+// Session, inventory and social projections have their own authoritative sources.
+func encodeProfileRecord(profile game.PlayerProfile) (string, error) {
 	profile.GameInfo.RoleID = 0
+	profile.Inventory = nil
+	profile.KinIndex, profile.KinName, profile.KinFlagID = 0, "", game.KinFlagID{}
+	profile.SpouseUIN = 0
 	encoded, err := json.Marshal(profile)
+	return string(encoded), err
+}
+
+func writeProfileRecordTx(ctx context.Context, tx *sql.Tx, uin uint32, profile game.PlayerProfile) error {
+	encoded, err := encodeProfileRecord(profile)
 	if err != nil {
 		return fmt.Errorf("encode profile for UIN %d: %w", uin, err)
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE local_players SET profile_json = ?, updated_utc = ? WHERE uin = ?`,
-		string(encoded), time.Now().UTC().Format(time.RFC3339Nano), uin); err != nil {
+	result, err := tx.ExecContext(ctx, `UPDATE local_players SET profile_json = ?, updated_utc = ?
+		WHERE uin = ? AND json_extract(profile_json, '$.player_id') = ?`,
+		encoded, time.Now().UTC().Format(time.RFC3339Nano), uin, profile.PlayerID)
+	if err != nil {
 		return fmt.Errorf("persist profile for UIN %d: %w", uin, err)
+	}
+	if count, err := result.RowsAffected(); err != nil {
+		return err
+	} else if count == 0 {
+		return fmt.Errorf("no matching account for UIN %d and player ID %d: %w", uin, profile.PlayerID, sql.ErrNoRows)
 	}
 	return nil
 }
 
+// Save only updates an existing account. A late save must not recreate a deleted UIN.
 func (store *PlayerStore) Save(ctx context.Context, uin uint32, profile game.PlayerProfile) error {
-	if uin == 0 {
-		return fmt.Errorf("player UIN must be non-zero")
-	}
-	if err := profile.Validate(); err != nil {
-		return err
-	}
-	tx, err := store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin save for UIN %d: %w", uin, err)
-	}
-	defer tx.Rollback()
-	if err = saveProfileTx(ctx, tx, uin, profile); err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("commit save for UIN %d: %w", uin, err)
-	}
-	return nil
+	return store.SaveProfiles(ctx, map[uint32]game.PlayerProfile{uin: profile})
 }
 
 // SaveProfiles persists a room-sized profile set in one SQLite transaction.
@@ -374,42 +331,30 @@ func (store *PlayerStore) SaveProfiles(ctx context.Context, profiles map[uint32]
 }
 
 func saveProfileTx(ctx context.Context, tx *sql.Tx, uin uint32, profile game.PlayerProfile) error {
-	profileRecord := profile
-	profileRecord.Inventory = nil
-	profileRecord.GameInfo.RoleID = 0
-	encoded, err := json.Marshal(profileRecord)
-	if err != nil {
-		return fmt.Errorf("encode profile for UIN %d: %w", uin, err)
+	if err := writeProfileRecordTx(ctx, tx, uin, profile); err != nil {
+		return err
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO local_players(uin, profile_json, created_utc, updated_utc)
-		VALUES(?, ?, ?, ?)
-		ON CONFLICT(uin) DO UPDATE SET profile_json = excluded.profile_json, updated_utc = excluded.updated_utc`,
-		uin, string(encoded), now, now); err != nil {
-		return fmt.Errorf("save profile for UIN %d: %w", uin, err)
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ?`, uin); err != nil {
+	return replaceInventoryTx(ctx, tx, uin, profile.Inventory)
+}
+
+func replaceInventoryTx(ctx context.Context, tx *sql.Tx, uin uint32, inventory []game.ItemInfo) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM player_inventory WHERE uin = ?`, uin); err != nil {
 		return fmt.Errorf("replace inventory for UIN %d: %w", uin, err)
 	}
-	for _, item := range profile.ToLocalLoginConfig().Items {
-		if err := insertInventoryItem(ctx, tx, uin, item, false); err != nil {
+	for _, item := range inventory {
+		if err := insertInventoryItem(ctx, tx, uin, item); err != nil {
 			return fmt.Errorf("save inventory for UIN %d: %w", uin, err)
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM player_recipes
+	// Removing ownership must not reactivate a previous loadout on a later grant.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM player_loadouts
 		WHERE uin = ? AND NOT EXISTS (
-			SELECT 1 FROM player_inventory
-			WHERE player_inventory.uin = player_recipes.uin
-			  AND player_inventory.item_id = player_recipes.book_item_id
-			  AND player_inventory.quantity > 0
-			  AND player_inventory.item_status = ?
-		)`, uin, game.ItemStatusLearnedRecipe); err != nil {
-		return fmt.Errorf("reconcile learned recipes for UIN %d: %w", uin, err)
+			SELECT 1 FROM player_inventory i WHERE i.uin = player_loadouts.uin
+			AND i.item_id = player_loadouts.item_id AND i.quantity > 0 AND i.item_status <> ?
+		)`, uin, game.ItemStatusCollected); err != nil {
+		return fmt.Errorf("clear unavailable equipment for UIN %d: %w", uin, err)
 	}
-	if err = validatePlayerPetCapacityTx(ctx, tx, uin); err != nil {
-		return err
-	}
-	return nil
+	return validatePlayerPetCapacityTx(ctx, tx, uin)
 }
 
 func (store *PlayerStore) Close() error {

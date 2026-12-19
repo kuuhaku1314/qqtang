@@ -3,10 +3,8 @@ package persistence
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -36,11 +34,6 @@ const (
 	KinAuthorityElder      uint32 = 10
 	KinAuthorityOwner      uint32 = 12
 
-	// Compatibility names for callers which only need the lowest member or
-	// the minimum management grade.
-	KinAuthorityMember  = KinAuthorityDisciple
-	KinAuthorityOfficer = KinAuthorityElder
-
 	kinCapacityShift = 20
 	kinCapacityMask  = uint32(0xfff00000)
 	kinStatusMask    = ^kinCapacityMask
@@ -48,7 +41,6 @@ const (
 )
 
 var defaultKinAuthorityTitles = []string{"族长", "长老", "堂主", "护法", "弟子"}
-var kinAuthorityGrades = []uint32{KinAuthorityOwner, KinAuthorityElder, KinAuthorityHallMaster, KinAuthorityGuardian, KinAuthorityDisciple}
 
 func DefaultKinAuthorityTitle() string {
 	// Persistence keeps the five editable names as logical text. The game
@@ -112,14 +104,14 @@ type KinRankingEntry struct {
 	BeforeOrder uint16
 }
 
-func (store *PlayerStore) projectKinMembership(ctx context.Context, uin uint32, profile *game.PlayerProfile) error {
+func projectKinMembership(ctx context.Context, tx *sql.Tx, uin uint32, profile *game.PlayerProfile) error {
 	if profile == nil {
 		return fmt.Errorf("profile is nil")
 	}
 	var index uint32
 	var name string
 	var flag []byte
-	err := store.db.QueryRowContext(ctx, `SELECT f.kin_index, f.name, f.flag_id
+	err := tx.QueryRowContext(ctx, `SELECT f.kin_index, f.name, f.flag_id
 		FROM kin_members m JOIN kin_families f ON f.kin_index = m.kin_index
 		WHERE m.uin = ?`, uin).Scan(&index, &name, &flag)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -196,9 +188,6 @@ func (store *PlayerStore) CreateKin(ctx context.Context, ownerUIN uint32, name, 
 	) VALUES(?, ?, ?, 1, ?, ?, ?, ?)`, index, ownerUIN, now, now, KinAuthorityOwner, KinAuthorityOwner, now); err != nil {
 		return Kin{}, fmt.Errorf("insert kin owner: %w", err)
 	}
-	if err := updateProfileKinTx(ctx, tx, ownerUIN, index, name, defaultFlag); err != nil {
-		return Kin{}, err
-	}
 	if err := tx.Commit(); err != nil {
 		return Kin{}, fmt.Errorf("commit create kin: %w", err)
 	}
@@ -236,31 +225,11 @@ func (store *PlayerStore) LoadKin(ctx context.Context, index uint32) (Kin, error
 	if index == 0 {
 		return Kin{}, ErrKinNotFound
 	}
-	var result Kin
-	var flag []byte
-	err := store.db.QueryRowContext(ctx, `SELECT kin_index, owner_uin, created_unix, status, grade,
-		flag_id, name, declaration, title, kin_section, base_update, list_update,
-		notification, honor, active_point
-		FROM kin_families WHERE kin_index = ?`, index).Scan(
-		&result.Index, &result.OwnerUIN, &result.CreatedUnix, &result.Status, &result.Grade,
-		&flag, &result.Name, &result.Declaration, &result.Title, &result.Section,
-		&result.BaseUpdate, &result.ListUpdate, &result.Notification, &result.Honor, &result.ActivePoint,
-	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Kin{}, ErrKinNotFound
-	}
-	if err != nil {
-		return Kin{}, fmt.Errorf("load kin %d: %w", index, err)
-	}
-	if len(flag) != len(result.FlagID) {
-		return Kin{}, fmt.Errorf("kin %d flag length %d, want %d", index, len(flag), len(result.FlagID))
-	}
-	copy(result.FlagID[:], flag)
-	return result, nil
+	return loadKin(ctx, store.db, index)
 }
 
 func (store *PlayerStore) ListKinMembers(ctx context.Context, index uint32) ([]KinMember, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT m.kin_index, m.uin, p.profile_json,
+	rows, err := store.db.QueryContext(ctx, `SELECT m.kin_index, m.uin, json_extract(p.profile_json, '$.nickname'),
 		m.joined_unix, m.status, m.status_time, m.grade, m.authority_id, m.custom_title,
 		m.online_time, m.last_login_time, m.honor, m.active_point
 		FROM kin_members m JOIN local_players p ON p.uin = m.uin
@@ -272,17 +241,11 @@ func (store *PlayerStore) ListKinMembers(ctx context.Context, index uint32) ([]K
 	members := make([]KinMember, 0)
 	for rows.Next() {
 		var member KinMember
-		var profileJSON string
-		if err := rows.Scan(&member.KinIndex, &member.UIN, &profileJSON, &member.JoinedUnix,
+		if err := rows.Scan(&member.KinIndex, &member.UIN, &member.Nickname, &member.JoinedUnix,
 			&member.Status, &member.StatusTime, &member.Grade, &member.AuthorityID, &member.CustomTitle,
 			&member.OnlineTime, &member.LastLoginTime, &member.Honor, &member.ActivePoint); err != nil {
 			return nil, fmt.Errorf("scan kin member: %w", err)
 		}
-		var profile game.PlayerProfile
-		if err := decodeProfileJSON(profileJSON, &profile); err != nil {
-			return nil, fmt.Errorf("decode kin member UIN %d: %w", member.UIN, err)
-		}
-		member.Nickname = profile.Nickname
 		members = append(members, member)
 	}
 	if err := rows.Err(); err != nil {
@@ -355,7 +318,7 @@ func (store *PlayerStore) AcceptKinApplication(ctx context.Context, actorUIN, ap
 	if err := requireKinOfficerTx(ctx, tx, actorUIN, index); err != nil {
 		return err
 	}
-	kin, err := loadKinTx(ctx, tx, index)
+	kin, err := loadKin(ctx, tx, index)
 	if err != nil {
 		return err
 	}
@@ -388,7 +351,7 @@ func (store *PlayerStore) InviteToKin(ctx context.Context, inviterUIN, targetUIN
 		return Kin{}, fmt.Errorf("begin kin invitation: %w", err)
 	}
 	defer tx.Rollback()
-	kin, err := loadKinTx(ctx, tx, index)
+	kin, err := loadKin(ctx, tx, index)
 	if err != nil {
 		return Kin{}, err
 	}
@@ -436,7 +399,7 @@ func (store *PlayerStore) AnswerKinInvitation(ctx context.Context, responderUIN,
 		return Kin{}, fmt.Errorf("begin answer kin invitation: %w", err)
 	}
 	defer tx.Rollback()
-	kin, err := loadKinTx(ctx, tx, index)
+	kin, err := loadKin(ctx, tx, index)
 	if err != nil {
 		return Kin{}, err
 	}
@@ -482,7 +445,7 @@ func (store *PlayerStore) LeaveKin(ctx context.Context, uin, index uint32) error
 		return fmt.Errorf("begin leave kin: %w", err)
 	}
 	defer tx.Rollback()
-	kin, err := loadKinTx(ctx, tx, index)
+	kin, err := loadKin(ctx, tx, index)
 	if err != nil {
 		return err
 	}
@@ -504,7 +467,7 @@ func (store *PlayerStore) KickKinMember(ctx context.Context, actorUIN, targetUIN
 		return fmt.Errorf("begin kick kin member: %w", err)
 	}
 	defer tx.Rollback()
-	kin, err := loadKinTx(ctx, tx, index)
+	kin, err := loadKin(ctx, tx, index)
 	if err != nil {
 		return err
 	}
@@ -523,35 +486,12 @@ func (store *PlayerStore) DismissKin(ctx context.Context, ownerUIN, index uint32
 		return fmt.Errorf("begin dismiss kin: %w", err)
 	}
 	defer tx.Rollback()
-	kin, err := loadKinTx(ctx, tx, index)
+	kin, err := loadKin(ctx, tx, index)
 	if err != nil {
 		return err
 	}
 	if kin.OwnerUIN != ownerUIN {
 		return ErrKinPermissionDenied
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT uin FROM kin_members WHERE kin_index = ?`, index)
-	if err != nil {
-		return fmt.Errorf("list members before dismiss: %w", err)
-	}
-	var uins []uint32
-	for rows.Next() {
-		var uin uint32
-		if err := rows.Scan(&uin); err != nil {
-			rows.Close()
-			return fmt.Errorf("scan member before dismiss: %w", err)
-		}
-		uins = append(uins, uin)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return fmt.Errorf("iterate members before dismiss: %w", err)
-	}
-	rows.Close()
-	for _, uin := range uins {
-		if err := updateProfileKinTx(ctx, tx, uin, 0, "", game.KinFlagID{}); err != nil {
-			return err
-		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM kin_families WHERE kin_index = ?`, index); err != nil {
 		return fmt.Errorf("delete kin: %w", err)
@@ -571,7 +511,7 @@ func (store *PlayerStore) SetKinMemberAuthority(ctx context.Context, actorUIN, t
 		return fmt.Errorf("begin set kin member authority: %w", err)
 	}
 	defer tx.Rollback()
-	kin, err := loadKinTx(ctx, tx, index)
+	kin, err := loadKin(ctx, tx, index)
 	if err != nil {
 		return err
 	}
@@ -640,11 +580,7 @@ func (store *PlayerStore) SetKinNotification(ctx context.Context, actorUIN, inde
 }
 
 func (store *PlayerStore) updateKinText(ctx context.Context, actorUIN, index uint32, column, value string, maximum int) (Kin, error) {
-	// Native authority-title encoding ends in a significant separator space.
-	// Human-authored declaration/announcement text still uses normal trimming.
-	if column != "title" {
-		value = strings.TrimSpace(value)
-	}
+	value = strings.TrimSpace(value)
 	if err := validateKinText(column, value, maximum, true); err != nil {
 		return Kin{}, err
 	}
@@ -687,29 +623,6 @@ func (store *PlayerStore) SetKinFlag(ctx context.Context, actorUIN, index uint32
 	if _, err := tx.ExecContext(ctx, `UPDATE kin_families SET flag_id = ?, base_update = base_update + 1, updated_utc = ? WHERE kin_index = ?`, flag[:], time.Now().UTC().Format(time.RFC3339Nano), index); err != nil {
 		return Kin{}, fmt.Errorf("update kin flag: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT uin FROM kin_members WHERE kin_index = ?`, index)
-	if err != nil {
-		return Kin{}, fmt.Errorf("list members for flag update: %w", err)
-	}
-	var uins []uint32
-	for rows.Next() {
-		var uin uint32
-		if err := rows.Scan(&uin); err != nil {
-			rows.Close()
-			return Kin{}, fmt.Errorf("scan member for flag update: %w", err)
-		}
-		uins = append(uins, uin)
-	}
-	rows.Close()
-	kin, err := loadKinTx(ctx, tx, index)
-	if err != nil {
-		return Kin{}, err
-	}
-	for _, uin := range uins {
-		if err := updateProfileKinTx(ctx, tx, uin, index, kin.Name, flag); err != nil {
-			return Kin{}, err
-		}
-	}
 	if err := tx.Commit(); err != nil {
 		return Kin{}, fmt.Errorf("commit update kin flag: %w", err)
 	}
@@ -724,9 +637,6 @@ func removeKinMemberTx(ctx context.Context, tx *sql.Tx, uin, index uint32) error
 	if affected, _ := result.RowsAffected(); affected == 0 {
 		return ErrKinNotMember
 	}
-	if err := updateProfileKinTx(ctx, tx, uin, 0, "", game.KinFlagID{}); err != nil {
-		return err
-	}
 	if _, err := tx.ExecContext(ctx, `UPDATE kin_families SET list_update = list_update + 1, updated_utc = ? WHERE kin_index = ?`, time.Now().UTC().Format(time.RFC3339Nano), index); err != nil {
 		return fmt.Errorf("advance kin member list revision: %w", err)
 	}
@@ -737,14 +647,11 @@ func addKinMemberTx(ctx context.Context, tx *sql.Tx, kin Kin, uin uint32) error 
 	now := uint32(time.Now().Unix())
 	if _, err := tx.ExecContext(ctx, `INSERT INTO kin_members(
 		kin_index, uin, joined_unix, status, status_time, grade, authority_id, last_login_time
-	) VALUES(?, ?, ?, 1, ?, ?, ?, ?)`, kin.Index, uin, now, now, KinAuthorityMember, KinAuthorityMember, now); err != nil {
+	) VALUES(?, ?, ?, 1, ?, ?, ?, ?)`, kin.Index, uin, now, now, KinAuthorityDisciple, KinAuthorityDisciple, now); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return ErrKinAlreadyMember
 		}
 		return fmt.Errorf("insert kin member: %w", err)
-	}
-	if err := updateProfileKinTx(ctx, tx, uin, kin.Index, kin.Name, kin.FlagID); err != nil {
-		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM kin_applications WHERE uin = ?`, uin); err != nil {
 		return fmt.Errorf("clear accepted kin applications: %w", err)
@@ -788,7 +695,7 @@ func requireKinOfficerTx(ctx context.Context, tx *sql.Tx, uin, index uint32) err
 	} else if err != nil {
 		return fmt.Errorf("load kin member authority: %w", err)
 	}
-	if authority < KinAuthorityOfficer {
+	if authority < KinAuthorityElder {
 		return ErrKinPermissionDenied
 	}
 	return nil
@@ -807,10 +714,10 @@ func requireKinOwnerTx(ctx context.Context, tx *sql.Tx, uin, index uint32) error
 	return nil
 }
 
-func loadKinTx(ctx context.Context, tx *sql.Tx, index uint32) (Kin, error) {
+func loadKin(ctx context.Context, db rowQueryer, index uint32) (Kin, error) {
 	var result Kin
 	var flag []byte
-	err := tx.QueryRowContext(ctx, `SELECT kin_index, owner_uin, created_unix, status, grade,
+	err := db.QueryRowContext(ctx, `SELECT kin_index, owner_uin, created_unix, status, grade,
 		flag_id, name, declaration, title, kin_section, base_update, list_update,
 		notification, honor, active_point FROM kin_families WHERE kin_index = ?`, index).Scan(
 		&result.Index, &result.OwnerUIN, &result.CreatedUnix, &result.Status, &result.Grade,
@@ -830,17 +737,6 @@ func loadKinTx(ctx context.Context, tx *sql.Tx, index uint32) (Kin, error) {
 	return result, nil
 }
 
-func updateProfileKinTx(ctx context.Context, tx *sql.Tx, uin, index uint32, name string, flag game.KinFlagID) error {
-	profile, err := readProfileRecordTx(ctx, tx, uin)
-	if err != nil {
-		return err
-	}
-	profile.KinIndex = index
-	profile.KinName = name
-	profile.KinFlagID = flag
-	return writeProfileRecordTx(ctx, tx, uin, profile)
-}
-
 func validateKinText(field, value string, maximum int, allowEmpty bool) error {
 	if !allowEmpty && value == "" {
 		return fmt.Errorf("kin %s is empty", field)
@@ -856,166 +752,15 @@ func validateKinText(field, value string, maximum int, allowEmpty bool) error {
 }
 
 func normalizeKinAuthorityTitle(value string) (string, error) {
-	parts, err := decodeKinAuthorityTitles(value)
-	if err != nil {
-		// Schema 20 incorrectly stored an ASCII rendering of the native binary
-		// object. Schemas 18/19 used the same rendering but counted a trailing
-		// separator. Accept both only as migration inputs.
-		parts, err = decodeASCIIKinAuthorityTitles(value)
-		if err != nil {
-			parts, err = decodeLegacyKinAuthorityTitles(value)
-			if err != nil {
-				return "", err
-			}
+	parts := strings.Split(strings.TrimSuffix(value, "\x07"), "\x07")
+	if len(parts) != len(defaultKinAuthorityTitles) {
+		return "", fmt.Errorf("kin authority title contains %d positions, want %d", len(parts), len(defaultKinAuthorityTitles))
+	}
+	for index, title := range parts {
+		parts[index] = strings.TrimSpace(title)
+		if err := validateKinText("title", parts[index], 10, false); err != nil {
+			return "", fmt.Errorf("position %d: %w", index, err)
 		}
 	}
-	normalized, err := encodeKinAuthorityTitles(parts)
-	if err != nil {
-		return "", err
-	}
-	if err := validateKinText("title", normalized, KinTitleMaximum, false); err != nil {
-		return "", err
-	}
-	return normalized, nil
-}
-
-func encodeKinAuthorityTitles(titles []string) (string, error) {
-	if len(titles) != len(kinAuthorityGrades) {
-		return "", fmt.Errorf("kin authority title contains %d positions, want %d", len(titles), len(kinAuthorityGrades))
-	}
-	for index, title := range titles {
-		titles[index] = strings.TrimSpace(title)
-		title = titles[index]
-		if title == "" {
-			return "", fmt.Errorf("kin authority title position %d is empty", index)
-		}
-		gbk, err := simplifiedchinese.GBK.NewEncoder().Bytes([]byte(title))
-		if err != nil {
-			return "", fmt.Errorf("kin authority title position %d is not GBK encodable: %w", index, err)
-		}
-		// QQTSection's serializer writes strlen(title) and copies exactly that
-		// many bytes. It does not append a title separator; the next grade starts
-		// immediately after this byte span.
-		if len(gbk) == 0 || len(gbk) > 10 {
-			return "", fmt.Errorf("kin authority title position %d is %d GBK bytes, want 1..10", index, len(gbk))
-		}
-	}
-	return strings.Join(titles, "\x07") + "\x07", nil
-}
-
-func decodeKinAuthorityTitles(value string) ([]string, error) {
-	logical := strings.TrimSuffix(value, "\x07")
-	parts := strings.Split(logical, "\x07")
-	if len(parts) != len(kinAuthorityGrades) {
-		return nil, fmt.Errorf("kin authority title contains %d positions, want %d", len(parts), len(kinAuthorityGrades))
-	}
-	for index := range parts {
-		parts[index] = strings.TrimSpace(parts[index])
-		gbk, err := simplifiedchinese.GBK.NewEncoder().Bytes([]byte(parts[index]))
-		if err != nil || len(gbk) < 1 || len(gbk) > 10 {
-			return nil, fmt.Errorf("kin authority title position %d is invalid", index)
-		}
-	}
-	return parts, nil
-}
-
-// decodeASCIIKinAuthorityTitles reads schema 20's mistaken textual rendering
-// of QQTSection's binary count/grade/length object.
-func decodeASCIIKinAuthorityTitles(value string) ([]string, error) {
-	gbk, err := simplifiedchinese.GBK.NewEncoder().Bytes([]byte(value))
-	if err != nil {
-		return nil, fmt.Errorf("kin authority title is not GBK encodable: %w", err)
-	}
-	cursor := 0
-	readNumber := func() (int, error) {
-		start := cursor
-		for cursor < len(gbk) && gbk[cursor] >= '0' && gbk[cursor] <= '9' {
-			cursor++
-		}
-		if start == cursor || cursor >= len(gbk) || gbk[cursor] != ' ' {
-			return 0, fmt.Errorf("kin authority title has invalid numeric field at GBK byte %d", start)
-		}
-		number, parseErr := strconv.Atoi(string(gbk[start:cursor]))
-		cursor++
-		return number, parseErr
-	}
-	count, err := readNumber()
-	if err != nil || count != len(kinAuthorityGrades) {
-		return nil, fmt.Errorf("kin authority title count is invalid")
-	}
-	titles := make([]string, 0, count)
-	for index, expectedGrade := range kinAuthorityGrades {
-		grade, parseErr := readNumber()
-		if parseErr != nil || uint32(grade) != expectedGrade {
-			return nil, fmt.Errorf("kin authority title grade %d is invalid", index)
-		}
-		length, parseErr := readNumber()
-		if parseErr != nil || length < 1 || length > 10 || cursor+length > len(gbk) {
-			return nil, fmt.Errorf("kin authority title position %d length is invalid", index)
-		}
-		titleGBK := gbk[cursor : cursor+length]
-		decoded, decodeErr := simplifiedchinese.GBK.NewDecoder().Bytes(titleGBK)
-		if decodeErr != nil || strings.TrimSpace(string(decoded)) == "" {
-			return nil, fmt.Errorf("kin authority title position %d text is invalid", index)
-		}
-		titles = append(titles, string(decoded))
-		cursor += length
-	}
-	if cursor != len(gbk) {
-		return nil, fmt.Errorf("kin authority title has %d trailing GBK bytes", len(gbk)-cursor)
-	}
-	return titles, nil
-}
-
-// decodeLegacyKinAuthorityTitles reads the non-native schema-18/19 form whose
-// length included one trailing ASCII space. It is intentionally private to the
-// migration normalizer; all newly emitted and persisted values use the exact
-// client serializer above.
-func decodeLegacyKinAuthorityTitles(value string) ([]string, error) {
-	gbk, err := simplifiedchinese.GBK.NewEncoder().Bytes([]byte(value))
-	if err != nil {
-		return nil, fmt.Errorf("legacy kin authority title is not GBK encodable: %w", err)
-	}
-	cursor := 0
-	readNumber := func() (int, error) {
-		start := cursor
-		for cursor < len(gbk) && gbk[cursor] >= '0' && gbk[cursor] <= '9' {
-			cursor++
-		}
-		if start == cursor || cursor >= len(gbk) || gbk[cursor] != ' ' {
-			return 0, fmt.Errorf("legacy kin authority title has invalid numeric field at GBK byte %d", start)
-		}
-		number, parseErr := strconv.Atoi(string(gbk[start:cursor]))
-		cursor++
-		return number, parseErr
-	}
-	count, err := readNumber()
-	if err != nil || count != len(kinAuthorityGrades) {
-		return nil, fmt.Errorf("legacy kin authority title count is invalid")
-	}
-	titles := make([]string, 0, count)
-	for index, expectedGrade := range kinAuthorityGrades {
-		grade, parseErr := readNumber()
-		if parseErr != nil || uint32(grade) != expectedGrade {
-			return nil, fmt.Errorf("legacy kin authority title grade %d is invalid", index)
-		}
-		length, parseErr := readNumber()
-		if parseErr != nil || length < 2 || length > 11 || cursor+length > len(gbk) || gbk[cursor+length-1] != ' ' {
-			return nil, fmt.Errorf("legacy kin authority title position %d length is invalid", index)
-		}
-		decoded, decodeErr := simplifiedchinese.GBK.NewDecoder().Bytes(gbk[cursor : cursor+length-1])
-		if decodeErr != nil || strings.TrimSpace(string(decoded)) == "" {
-			return nil, fmt.Errorf("legacy kin authority title position %d text is invalid", index)
-		}
-		titles = append(titles, string(decoded))
-		cursor += length
-	}
-	if cursor != len(gbk) {
-		return nil, fmt.Errorf("legacy kin authority title has %d trailing GBK bytes", len(gbk)-cursor)
-	}
-	return titles, nil
-}
-
-func decodeProfileJSON(encoded string, profile *game.PlayerProfile) error {
-	return json.Unmarshal([]byte(encoded), profile)
+	return strings.Join(parts, "\x07") + "\x07", nil
 }

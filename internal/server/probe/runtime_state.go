@@ -24,15 +24,12 @@ type serverLifecycle struct {
 	done       chan struct{}
 	firstErr   error
 	connection atomic.Uint64
-	responseMu sync.Mutex
-	responses  map[string]int
 }
 
 func newServerLifecycle() serverLifecycle {
 	return serverLifecycle{
 		done:      make(chan struct{}),
 		closeDone: make(chan struct{}),
-		responses: make(map[string]int),
 	}
 }
 

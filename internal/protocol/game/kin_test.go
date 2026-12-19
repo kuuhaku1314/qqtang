@@ -215,8 +215,8 @@ func TestKinDeclarationResponsesUseNativeServerCommands(t *testing.T) {
 		responseCommand uint16
 		indexFirst      bool
 	}{
-		{SetKinDeclarationCommand, SetKinDeclarationResponseCommand, false},
-		{SetKinNotificationCommand, SetKinNotificationResponseCommand, true},
+		{SetKinDeclarationCommand, 0x0140, false},
+		{SetKinNotificationCommand, 0x0141, true},
 	} {
 		text := []byte{0xBB, 0xB6, 0xD3, 0xAD, 0xBB, 0xD8, 0xBC, 0xD2}
 		payload := make([]byte, 14+len(text))
@@ -232,6 +232,14 @@ func TestKinDeclarationResponsesUseNativeServerCommands(t *testing.T) {
 		binary.BigEndian.PutUint16(payload[12:14], uint16(len(text)))
 		copy(payload[14:], text)
 		packet := makeLocalPacketForTest(t, append(buildInnerHeaderForTest(test.requestCommand), payload...))
+		decode := DecodeLocalSetKinDeclarationRequest
+		if test.indexFirst {
+			decode = DecodeLocalSetKinNotificationRequest
+		}
+		decoded, err := decode(packet)
+		if err != nil || decoded != request {
+			t.Fatalf("kin request %+v, %v", decoded, err)
+		}
 		response, err := BuildLocalKinTextResponse(packet, test.requestCommand, 0, request, "")
 		if err != nil {
 			t.Fatal(err)
@@ -242,34 +250,6 @@ func TestKinDeclarationResponsesUseNativeServerCommands(t *testing.T) {
 		}
 		if inspection.Command != test.responseCommand {
 			t.Fatalf("request 0x%04X response command = 0x%04X, want 0x%04X", test.requestCommand, inspection.Command, test.responseCommand)
-		}
-	}
-}
-
-func TestKinNotificationUsesNativeBidirectionalCommandAndAcceptsLegacyAlias(t *testing.T) {
-	text := []byte{0xB2, 0xE2, 0xCA, 0xD4, 0xB9, 0xAB, 0xB8, 0xE6}
-	for _, command := range []uint16{SetKinNotificationCommand, LegacySetKinNotificationCommand} {
-		payload := make([]byte, 14+len(text))
-		binary.BigEndian.PutUint32(payload[0:4], 9)
-		binary.BigEndian.PutUint32(payload[4:8], 1_000_001)
-		binary.BigEndian.PutUint32(payload[8:12], 123)
-		binary.BigEndian.PutUint16(payload[12:14], uint16(len(text)))
-		copy(payload[14:], text)
-		packet := makeLocalPacketForTest(t, append(buildInnerHeaderForTest(command), payload...))
-		request, err := DecodeLocalSetKinNotificationRequest(packet)
-		if err != nil {
-			t.Fatalf("decode command 0x%04X: %v", command, err)
-		}
-		response, err := BuildLocalKinTextResponse(packet, command, 0, request, "")
-		if err != nil {
-			t.Fatalf("response command 0x%04X: %v", command, err)
-		}
-		inspection, err := InspectLocalPacket(response)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if inspection.Command != SetKinNotificationCommand {
-			t.Fatalf("request command 0x%04X response = 0x%04X, want native 0x%04X", command, inspection.Command, SetKinNotificationCommand)
 		}
 	}
 }

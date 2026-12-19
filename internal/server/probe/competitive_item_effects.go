@@ -86,7 +86,7 @@ func (server *Server) applyCompetitiveItemPointEffects(profile game.PlayerProfil
 			}
 			switch rule.Kind {
 			case itemeffect.KindPointsPercent:
-				if definition.Source != itemeffect.SourceEquipment || item.ItemStatus == 0 || item.ItemRoleID != roleID {
+				if definition.Source != itemeffect.SourceEquipment || item.ItemStatus != game.ItemStatusActive || item.ItemRoleID != roleID {
 					continue
 				}
 				effects.EquipmentPercent += uint32(rule.Percent)

@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "source": "user-supplied-historical-talents-20261023; native-PetCfg-skill-IDs",
   "reference_url": "https://m.qqan.com/c/27375",
   "name_alias_note": "Historical names are joined to existing PetCfg species/model order, not new inventory cards. 小蝴蝶的加加/多多百分比按相同奖励语义映射到原生天赋编号。",

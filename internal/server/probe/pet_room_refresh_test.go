@@ -20,7 +20,7 @@ func TestCreateRoomRefreshesPetListBeforeRoomResult(t *testing.T) {
 	}
 	defer store.Close()
 	profile := game.DefaultPlayerProfile()
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	pet, err := store.GrantPet(context.Background(), uin, 25_002, "酷比")

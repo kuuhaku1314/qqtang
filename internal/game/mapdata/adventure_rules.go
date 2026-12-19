@@ -1,15 +1,13 @@
 package mapdata
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"sort"
 	"strings"
-)
 
-const adventureRulesSchemaVersion = 5
+	"qqtang/internal/configjson"
+)
 
 // AdventureRules is server-owned static PVE data. The encrypted client
 // battlefield files remain authoritative evidence for map composition, while
@@ -152,21 +150,9 @@ func LoadAdventureRules(path string) (*AdventureRules, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, fmt.Errorf("adventure rules path is empty")
 	}
-	encoded, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read adventure rules: %w", err)
-	}
 	var rules AdventureRules
-	decoder := json.NewDecoder(strings.NewReader(string(encoded)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&rules); err != nil {
-		return nil, fmt.Errorf("decode adventure rules: %w", err)
-	}
-	if rules.SchemaVersion != adventureRulesSchemaVersion {
-		return nil, fmt.Errorf("adventure rules schema_version %d, want %d", rules.SchemaVersion, adventureRulesSchemaVersion)
-	}
-	if strings.TrimSpace(rules.ReferencePolicy) == "" || len(rules.SourceFiles) == 0 {
-		return nil, fmt.Errorf("adventure rules need reference_policy and source_files")
+	if err := configjson.Load(path, &rules); err != nil {
+		return nil, fmt.Errorf("load adventure rules: %w", err)
 	}
 	dropPools := make(map[string]AdventureNPCDropPool, len(rules.NPCDropPools))
 	for poolIndex, pool := range rules.NPCDropPools {
@@ -176,9 +162,6 @@ func LoadAdventureRules(path string) (*AdventureRules, error) {
 		}
 		if _, duplicate := dropPools[pool.ID]; duplicate {
 			return nil, fmt.Errorf("adventure rules repeats drop pool %q", pool.ID)
-		}
-		if strings.TrimSpace(pool.Confidence) == "" {
-			return nil, fmt.Errorf("adventure rules drop pool %q needs confidence", pool.ID)
 		}
 		if pool.Enabled {
 			if err := validateAdventureDropItems(fmt.Sprintf("drop pool %q", pool.ID), pool.NormalItems); err != nil {
@@ -213,9 +196,6 @@ func LoadAdventureRules(path string) (*AdventureRules, error) {
 		}
 		if pool.DropChance == 0 || pool.DropChance > 100 {
 			return nil, fmt.Errorf("adventure rules wall pool %q drop_chance_percent %d is outside 1..100", pool.ID, pool.DropChance)
-		}
-		if strings.TrimSpace(pool.Confidence) == "" {
-			return nil, fmt.Errorf("adventure rules wall pool %q needs confidence", pool.ID)
 		}
 		if err := validateAdventureDropItems(fmt.Sprintf("wall pool %q", pool.ID), pool.Items); err != nil {
 			return nil, err

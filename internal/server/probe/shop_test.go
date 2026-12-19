@@ -87,7 +87,7 @@ func TestCollectionStatusRefreshPrecedesSuccessResponse(t *testing.T) {
 	const uin uint32 = 1_000_001
 	profile := game.DefaultPlayerProfile()
 	profile.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(2361, 7)}
-	if err := store.Save(context.Background(), uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(context.Background(), uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	server := &Server{playerStore: store, logWriter: io.Discard}
@@ -159,7 +159,7 @@ func TestShopPurchaseRefreshesSessionAndCanBeEquipped(t *testing.T) {
 	profile := game.DefaultPlayerProfile()
 	profile.GameInfo.Money = 3500
 	profile.GameInfo.RoleID = 7
-	if err := store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	equipmentCatalog, err := equipment.NewCatalog([]itemcatalog.Entry{
@@ -243,7 +243,7 @@ func TestShopPurchaseReportsInventoryKindLimit(t *testing.T) {
 	for itemID := uint16(1_000); len(profile.Inventory) < game.MaxItemInfoCount; itemID++ {
 		profile.Inventory = append(profile.Inventory, game.NewPermanentItemInfo(itemID, 1))
 	}
-	if err = store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err := shopcatalog.NewCatalog(848,
@@ -298,7 +298,7 @@ func TestShopPurchaseRejectsExternalCurrencyWithoutMutation(t *testing.T) {
 	const uin uint32 = 1_000_001
 	profile := game.DefaultPlayerProfile()
 	profile.GameInfo.Money = 2500
-	if err := store.Save(ctx, uin, profile); err != nil {
+	if _, err := store.LoadOrCreate(ctx, uin, profile); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err := shopcatalog.NewCatalog(848,
