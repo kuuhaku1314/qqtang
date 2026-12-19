@@ -2,6 +2,7 @@ package battleai
 
 import (
 	"fmt"
+	"math"
 	"sort"
 
 	"qqtang/internal/game/battleengine"
@@ -116,21 +117,24 @@ func (policy *NeuralCandidates) CandidateActionsWithSnapshot(
 	}
 	// Schema 17 only appends terrain planes; keep existing model inputs intact.
 	encoded.Spatial = encoded.Spatial[:policy.Contract.Channels*policy.Contract.Height*policy.Contract.Width]
-	policy.refuge = refugeActions(encoded.ScalarValues, policy.Contract.Actions)
-	var logits []float32
+	if len(legalActions) == 0 {
+		return nil, fmt.Errorf("neural candidate policy received no legal actions")
+	}
+	var logits, nextMemory []float32
 	if policy.Contract.RecurrentHiddenSize > 0 {
 		runner, ok := policy.Runner.(RecurrentLogitRunner)
 		if !ok {
 			return nil, fmt.Errorf("AI contract requires recurrent inference but backend is stateless")
 		}
-		if len(policy.memory) == 0 {
-			policy.memory = make([]float32, policy.Contract.RecurrentHiddenSize)
-			policy.resetMemory = true
+		memory := policy.memory
+		reset := policy.resetMemory
+		if len(memory) == 0 {
+			memory = make([]float32, policy.Contract.RecurrentHiddenSize)
+			reset = true
 		}
-		var nextMemory []float32
 		logits, nextMemory, err = runner.RunActorRecurrent(
 			encoded.Spatial, encoded.ScalarValues, encoded.Legal,
-			policy.memory, policy.resetMemory,
+			memory, reset,
 		)
 		if err == nil {
 			if len(nextMemory) != policy.Contract.RecurrentHiddenSize {
@@ -139,8 +143,11 @@ func (policy *NeuralCandidates) CandidateActionsWithSnapshot(
 					len(nextMemory), policy.Contract.RecurrentHiddenSize,
 				)
 			}
-			copy(policy.memory, nextMemory)
-			policy.resetMemory = false
+			for i, value := range nextMemory {
+				if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
+					return nil, fmt.Errorf("nonfinite actor memory at %d", i)
+				}
+			}
 		}
 	} else {
 		logits, err = policy.Runner.RunActor(
@@ -156,11 +163,20 @@ func (policy *NeuralCandidates) CandidateActionsWithSnapshot(
 	legalByID := make(map[battleengine.ActionID]battleengine.Action, len(legalActions))
 	for _, action := range legalActions {
 		id, ok := action.ID()
-		if !ok {
-			return nil, fmt.Errorf("legal action %+v has no stable ID", action)
+		if !ok || action.PlayerID != observation.PlayerID || !legalMask[id] {
+			return nil, fmt.Errorf("invalid actor candidate %+v for player %d", action, observation.PlayerID)
+		}
+		if math.IsNaN(float64(logits[id])) || math.IsInf(float64(logits[id]), 0) {
+			return nil, fmt.Errorf("nonfinite logit for legal action %d", id)
 		}
 		legalByID[id] = action
 	}
+	// Publish the two parts of this decision together only after validation.
+	if policy.Contract.RecurrentHiddenSize > 0 {
+		policy.memory = append(policy.memory[:0], nextMemory...)
+		policy.resetMemory = false
+	}
+	policy.refuge = refugeActions(encoded.ScalarValues, policy.Contract.Actions)
 	result := make([]battleengine.ScoredAction, 0, len(legalByID))
 	for id, action := range legalByID {
 		result = append(result, battleengine.ScoredAction{Action: action, Score: logits[id]})

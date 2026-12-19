@@ -5,6 +5,7 @@ package battleai
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 
@@ -102,7 +103,8 @@ func (contract Contract) Validate() error {
 		return fmt.Errorf("AI actions %d, server expects %d", contract.Actions, battleengine.DiscreteActionCount)
 	case contract.Height <= 0 || contract.Width <= 0:
 		return fmt.Errorf("AI tensor dimensions must be positive")
-	case contract.Sampled() && (contract.Sampling.MinP <= 0 || contract.Sampling.MinP > 1 || contract.Sampling.Temperature < 0):
+	case contract.Sampled() && (!(contract.Sampling.MinP > 0 && contract.Sampling.MinP <= 1) ||
+		!(contract.Sampling.Temperature >= 0 && contract.Sampling.Temperature <= math.MaxFloat64)):
 		return fmt.Errorf("AI sampling needs min_p within (0, 1] and a non-negative temperature")
 	}
 	return nil

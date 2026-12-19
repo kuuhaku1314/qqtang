@@ -154,7 +154,9 @@ func (engine *Engine) destroyBlastObjectsAtCell(cell Cell, ownerID uint16, bombI
 // and mature GAME_BEGIN.Items share the 30s gate and one bird. Live authority
 // mirrors never produce their own dispatch, avoiding duplicate client supply.
 func (engine *Engine) dispatchRecycledPickups() []Event {
-	if engine == nil || engine.rules.NativeOutcomeAuthority {
+	// A forward simulation may itself destroy a pickup. It still cannot
+	// predict a later random bird destination from the private generator.
+	if engine == nil || engine.rules.NativeOutcomeAuthority || engine.policyView {
 		return nil
 	}
 	if engine.elapsedMS-engine.lastPickupDispatchMS < nativePickupDispatchIntervalMS {

@@ -430,7 +430,11 @@ func (runtime *Runtime) stepWithTrace(humanActions []Action, concurrentPolicies 
 	}
 	evaluations := make([]runtimePolicyEvaluation, 0, len(runtime.virtualPlayerIDs))
 	for _, playerID := range runtime.virtualPlayerIDs {
-		if _, suspended := runtime.suspendedVirtual[playerID]; suspended {
+		idx := runtime.engine.actorIndex(playerID)
+		if idx < 0 {
+			return RuntimeStepResult{}, fmt.Errorf("missing virtual player %d", playerID)
+		}
+		if _, suspended := runtime.suspendedVirtual[playerID]; suspended || runtime.engine.actors[idx].State == ActorEliminated {
 			actions = append(actions, Action{PlayerID: playerID, Move: DirectionNone})
 			continue
 		}
@@ -584,7 +588,12 @@ func (runtime *Runtime) unsafeVirtualBombPlacers(actions []Action, candidateInde
 }
 
 func (runtime *Runtime) virtualActorSurvivesJointPlan(actions []Action, playerID uint16) bool {
-	clone := runtime.engine.Clone()
+	// The live placement guard must not consult future drops or unrevealed
+	// wall contents that were unavailable to the actor making this decision.
+	clone, err := runtime.engine.PolicySnapshot(playerID)
+	if err != nil {
+		return false
+	}
 	clone.rules.NativeOutcomeAuthority = false
 	remaining := saturatingAdd(clone.rules.BombFuseMS, clone.rules.FlameDurationMS)
 	first := true

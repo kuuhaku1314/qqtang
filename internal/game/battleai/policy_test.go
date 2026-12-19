@@ -2,6 +2,8 @@ package battleai
 
 import (
 	"fmt"
+	"math"
+	"slices"
 	"testing"
 
 	"qqtang/internal/game/battleengine"
@@ -50,7 +52,8 @@ func (runner fixedRunner) RunActor(spatial []float32, _ []float32, _ []uint8) ([
 	return append([]float32(nil), runner.logits...), nil
 }
 
-func TestNeuralCandidatesUsesStableLegalActionIDs(t *testing.T) {
+func candidateFixture(t *testing.T) (*battleengine.Engine, battleengine.Observation, []battleengine.Action) {
+	t.Helper()
 	grid := battleengine.Grid{Width: 5, Height: 3, Cells: make([]battleengine.Tile, 15)}
 	for index := range grid.Cells {
 		grid.Cells[index].FlamePassable = true
@@ -78,6 +81,11 @@ func TestNeuralCandidatesUsesStableLegalActionIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return engine, observation, legal
+}
+
+func TestNeuralCandidatesUsesStableLegalActionIDs(t *testing.T) {
+	engine, observation, legal := candidateFixture(t)
 	logits := make([]float32, battleengine.DiscreteActionCount)
 	logits[battleengine.ActionMoveRight] = 10
 	policy := NeuralCandidates{
@@ -104,6 +112,45 @@ func TestNeuralCandidatesUsesStableLegalActionIDs(t *testing.T) {
 	policy.Runner = fixedRunner{logits: logits, expectedSpatialLength: battleenv.LegacySpatialChannels * 13 * 15}
 	if _, err := policy.CandidateActionsWithSnapshot(engine.Clone(), observation, legal, 2); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type malformedRunner struct {
+	recurrentTestRunner
+	fault string
+}
+
+func (r malformedRunner) RunActorRecurrent(_ []float32, _ []float32, _ []uint8, memory []float32, _ bool) ([]float32, []float32, error) {
+	output := make([]float32, battleengine.DiscreteActionCount)
+	next := slices.Clone(memory)
+	next[0]++
+	switch r.fault {
+	case "length":
+		output = output[:1]
+	case "logit":
+		output[0] = float32(math.NaN())
+	case "memory":
+		next[0] = float32(math.Inf(1))
+	}
+	return output, next, nil
+}
+
+func TestCandidateFailureDoesNotCommitRecurrentState(t *testing.T) {
+	engine, obs, legal := candidateFixture(t)
+	for _, fault := range []string{"length", "logit", "memory"} {
+		t.Run(fault, func(t *testing.T) {
+			p := &NeuralCandidates{Contract: Contract{Format: ONNXActorFormat, ContractVersion: 2,
+				Channels: battleenv.SpatialChannels, Scalars: battleenv.ScalarFeatures,
+				Actions: int(battleengine.DiscreteActionCount), Height: 13, Width: 15,
+				RecurrentHiddenSize: 1}, Runner: malformedRunner{fault: fault},
+				memory: []float32{7}, refuge: []bool{true}}
+			if _, err := p.CandidateActionsWithSnapshot(engine, obs, legal, 1); err == nil {
+				t.Error("invalid output accepted")
+			}
+			if p.memory[0] != 7 || len(p.refuge) != 1 || !p.refuge[0] {
+				t.Fatalf("invalid response changed actor state: memory=%v refuge=%v", p.memory, p.refuge)
+			}
+		})
 	}
 }
 
@@ -202,6 +249,16 @@ func TestSeededActorPolicySamplesOnlyWhenTheContractEnablesIt(t *testing.T) {
 		}
 	}
 	contract.Sampling = &SamplingConfig{Enabled: true, MinP: 0.02, Temperature: 1}
+	for _, invalid := range []SamplingConfig{
+		{Enabled: true, MinP: math.NaN()}, {Enabled: true, MinP: .1, Temperature: math.NaN()},
+		{Enabled: true, MinP: .1, Temperature: math.Inf(1)},
+	} {
+		bad := contract
+		bad.Sampling = &invalid
+		if bad.Validate() == nil {
+			t.Fatalf("invalid sampling accepted %+v", invalid)
+		}
+	}
 	sampled, err := buildActorPolicy(contract, recurrentTestRunner{}, ActorPolicyConfig{})
 	if err != nil {
 		t.Fatal(err)

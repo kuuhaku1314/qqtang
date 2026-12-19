@@ -21,6 +21,7 @@ type Engine struct {
 	pickups                 []Pickup
 	pendingPickupDispatches []pendingPickupDispatch
 	recycledPickupSceneIDs  []uint32
+	policyView              bool
 	scheduledPickups        []NativeScheduledPickup
 	lastPickupDispatchMS    uint32
 	publicWallItems         PublicWallItemProfile
@@ -173,6 +174,7 @@ func (engine *Engine) Reset(config Config) error {
 	engine.nextProjectileID = 1
 	engine.outcome = Outcome{}
 	engine.nativeContactRequests = nil
+	engine.policyView = false
 	engine.pendingMapRetirements = nil
 	engine.nativeBombRegistrations = nil
 	engine.nativeBombLinks = nil
@@ -264,6 +266,8 @@ func (engine *Engine) PolicySnapshot(playerID uint16) (*Engine, error) {
 	clone.pendingPickupDispatches = nil
 	// A policy must not inspect ItemSeed's future due-time schedule.
 	clone.scheduledPickups = nil
+	clone.recycledPickupSceneIDs = nil
+	clone.policyView = true
 	return clone, nil
 }
 
