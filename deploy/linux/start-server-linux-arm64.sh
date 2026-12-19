@@ -13,7 +13,7 @@ case "$(uname -m)" in
 esac
 
 SERVER="runtime/bin/qqt-server-linux-arm64"
-CONFIG="configs/server-directory-local-ui-linux-arm64.json"
+CONFIG="configs/server-directory-local-ui.json"
 ONNX_RUNTIME_DIR="runtime/onnxruntime/linux-arm64"
 if [ ! -f "$SERVER" ]; then
     echo "Missing server executable: $SERVER" >&2

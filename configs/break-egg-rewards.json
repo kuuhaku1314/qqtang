@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "egg_tiers": {
     "9001": 1,
     "9002": 2,

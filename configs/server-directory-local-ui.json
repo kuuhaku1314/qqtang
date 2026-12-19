@@ -19,7 +19,6 @@
   ],
   "adventure_rules_path": "adventure-rules.json",
   "role_rules_path": "role-rules.json",
-  "equipment_seeds_path": "starter-loadouts.json",
   "combine_recipes_path": "../data/qqt_combine_recipes.json",
   "break_egg_rewards_path": "break-egg-rewards.json",
   "forge_rules_path": "../data/qqt_forge_rules.json",
@@ -143,11 +142,9 @@
     "enabled": true,
     "backend": "onnxruntime",
     "model_path": "models/qqtang-rule1.onnx",
-    "shared_library_path": "",
     "intra_op_threads": 1,
     "inter_op_threads": 1,
     "tick_ms": 100,
-    "search_enabled": false,
     "bubble_costume_item_ids": [0],
     "bubble_costume_color_ids": [0],
     "bubble_costume_effect_levels": [0]
@@ -155,7 +152,6 @@
   "player_profile": {
     "nickname": "糖一",
     "gender": 1,
-    "icon_id": 0,
     "player_id": 1,
     "identity": 8192,
     "section_id": 1,
@@ -166,12 +162,10 @@
       "wins": 5200,
       "losses": 520,
       "draws": 52,
-      "organization_id": 0,
       "points": 1621150000,
       "money": 99999999,
       "degree": 179,
       "role_id": 7,
-      "pet_id": 0,
       "extended_wins": 520,
       "extended_losses": 52,
       "extended_draws": 5,
@@ -190,16 +184,7 @@
         "id": 20043,
         "quantity": 500
       }
-    ],
-    "section_mode": 0,
-    "extra_section_mode_info": 0,
-    "section_identity": 0,
-    "reason": "",
-    "honor": 0,
-    "task_count": 0,
-    "task_grade": 0,
-    "task_game_count": 0,
-    "task_game_finished": 0
+    ]
   },
   "listeners": [
     {
@@ -213,14 +198,12 @@
     {
       "name": "directory-tls-capture",
       "network": "tcp",
-      "address": "127.0.0.1:18443",
-      "response": {}
+      "address": "127.0.0.1:18443"
     },
     {
       "name": "ca-secondary-capture",
       "network": "tcp",
-      "address": "127.0.0.1:17000",
-      "response": {}
+      "address": "127.0.0.1:17000"
     },
     {
       "name": "directory-game-capture",
@@ -250,8 +233,7 @@
     {
       "name": "p2p-capture",
       "network": "udp",
-      "address": "127.0.0.1:18000",
-      "response": {}
+      "address": "127.0.0.1:18000"
     }
   ]
 }

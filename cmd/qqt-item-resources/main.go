@@ -20,7 +20,7 @@ func main() {
 	cacheRoot := flag.String("cache-root", "runtime/resource-cache/item-zips", "verified original ZIP cache")
 	jsonPath := flag.String("json", "data/qqt_item_resources.json", "canonical item-to-resource JSON")
 	reportPath := flag.String("report", "docs/item-resource-restoration.md", "restoration report")
-	downloadLogPath := flag.String("download-log", "data/qqt_resource_download_results.json", "download result JSON")
+	downloadLogPath := flag.String("download-log", "runtime/logs/qqt_resource_download_results.json", "download result JSON")
 	baseURL := flag.String("base-url", itemresources.DefaultCDNBaseURL, "original resource CDN base URL")
 	overridePath := flag.String("manifest-overrides", "configs/item-resource-manifest-overrides.json", "audited FilePath.ini overrides")
 	preferencePath := flag.String("variant-preferences", "configs/item-resource-variant-preferences.json", "audited local/CDN variant decisions")

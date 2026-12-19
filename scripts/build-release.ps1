@@ -126,7 +126,6 @@ $required = @(
     (Join-Path $workspace 'configs\server-directory-local-ui.json'),
     (Join-Path $workspace 'configs\adventure-rules.json'),
     (Join-Path $workspace 'configs\role-rules.json'),
-    (Join-Path $workspace 'configs\starter-loadouts.json'),
     (Join-Path $workspace 'configs\break-egg-rewards.json'),
 	(Join-Path $workspace 'configs\item-image-aliases.json'),
 	(Join-Path $workspace 'configs\item-resource-manifest-overrides.json'),
@@ -346,7 +345,7 @@ try {
 	$profilePersistencePatchEvidence | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $profilePersistencePatchReport -Encoding utf8
     & $go.Source run ./cmd/qqt-commodity-config -client-root $targetClient -out (Join-Path $targetClient 'config\Commodity.ini')
     if ($LASTEXITCODE -ne 0) { throw "Commodity.ini generation exited with $LASTEXITCODE" }
-    $serverConfig = Get-Content -Raw -LiteralPath (Join-Path $workspace 'configs\server-directory-local-ui.json') | ConvertFrom-Json
+    $serverConfig = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $workspace 'configs\server-directory-local-ui.json') | ConvertFrom-Json
     $shopServerID = [uint32]$serverConfig.directory_hall.shop_server_id
     if ($shopServerID -eq 0) { throw 'Server config has no directory_hall.shop_server_id.' }
     $shopPatchReport = Join-Path $target 'runtime\patches\qqtdir-shop-server.json'
@@ -576,6 +575,11 @@ foreach ($relativePath in @('devConfig.txt', 'disp_ogl.txt', 'config\CacheConfig
     Copy-Item -LiteralPath (Join-Path $baselineClient $relativePath) -Destination (Join-Path $targetClient $relativePath) -Force
 }
 
+# Late baseline and config copies can restore the original read-only attribute.
+# Running the unpacked build must let the client save its last account and settings.
+Get-ChildItem -LiteralPath $targetClient -Recurse -Force -File -Attributes ReadOnly |
+    ForEach-Object { $_.IsReadOnly = $false }
+
 $invalidReleaseArchives = @(
     Get-ChildItem -LiteralPath (Join-Path $targetClient 'QQTDownloadTemp') -Recurse -Force -File -Filter '*.zip' -ErrorAction SilentlyContinue |
         Where-Object { -not (Test-ZipArchive $_.FullName) }
@@ -627,6 +631,9 @@ if ($releaseProfileFiles.Count -ne 1 -or $releaseProfileFiles[0].Name -ne '10000
     $profileNames = @($releaseProfileFiles | ForEach-Object { $_.FullName }) -join ', '
     throw "Release safety invariant failed: profile must contain only baseline 10000.tpf; found: $profileNames"
 }
+# Open without truncation. A correct digest alone cannot verify that login can update the profile.
+$profileStream = [IO.File]::Open($releaseProfileFiles[0].FullName, [IO.FileMode]::Open, [IO.FileAccess]::Write)
+$profileStream.Dispose()
 if ($generatedState.Count -ne 0) {
     throw "Release safety invariant failed: generated client account/machine state remains: $($generatedState -join ', ')"
 }
@@ -695,16 +702,15 @@ if ($frameRatePatchEvidence.path -ne 'runtime/client-patched/Client.exe' -or
 	throw 'Release safety invariant failed: static frame-rate patch evidence is incomplete or not relocatable.'
 }
 
-foreach ($fileName in @('server-directory-local-ui.json', 'adventure-rules.json', 'role-rules.json', 'starter-loadouts.json', 'break-egg-rewards.json', 'item-image-aliases.json', 'network.json', 'sso-message-trace-stable.json')) {
+foreach ($fileName in @('server-directory-local-ui.json', 'adventure-rules.json', 'role-rules.json', 'break-egg-rewards.json', 'item-image-aliases.json', 'network.json', 'sso-message-trace-stable.json')) {
     Copy-Item -LiteralPath (Join-Path $workspace "configs\$fileName") -Destination (Join-Path $target "configs\$fileName") -Force
 }
-foreach ($architecture in @('amd64', 'arm64')) {
-	$linuxServerConfig = Get-Content -Raw -LiteralPath (Join-Path $target 'configs\server-directory-local-ui.json') | ConvertFrom-Json
-	$linuxServerConfig.competitive_ai.backend = 'onnxruntime'
-	$linuxServerConfig.competitive_ai.model_path = 'models/qqtang-rule1.onnx'
-	$linuxServerConfig.competitive_ai | Add-Member -NotePropertyName metadata_path -NotePropertyValue 'models/qqtang-rule1.onnx.json' -Force
-	$linuxServerConfig.competitive_ai.shared_library_path = ''
-	$linuxServerConfig | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $target "configs\server-directory-local-ui-linux-$architecture.json") -Encoding utf8
+if ($serverConfig.equipment_seeds_path) {
+    $seedFile = [string]$serverConfig.equipment_seeds_path
+    if ([IO.Path]::GetFileName($seedFile) -ne $seedFile -or [IO.Path]::GetExtension($seedFile) -ne '.json') {
+        throw 'For a portable release, equipment_seeds_path must name a JSON file inside configs.'
+    }
+    Copy-Item -LiteralPath (Join-Path $workspace "configs\$seedFile") -Destination (Join-Path $target "configs\$seedFile")
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $target 'configs\models') | Out-Null
 Copy-Item -LiteralPath $selectedModel -Destination (Join-Path $target 'configs\models\qqtang-rule1.onnx') -Force

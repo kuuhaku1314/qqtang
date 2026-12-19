@@ -37,7 +37,7 @@ type restorationResult struct {
 func main() {
 	clientRoot := flag.String("client-root", "runtime/client-patched", "installed QQTang client root")
 	cacheRoot := flag.String("cache-root", "runtime/resource-cache/pet-model-zips", "verified original pet-model ZIP cache")
-	resultPath := flag.String("json", "data/qqt_pet_resource_download_results.json", "restoration result JSON")
+	resultPath := flag.String("json", "runtime/logs/qqt_pet_resource_download_results.json", "restoration result JSON")
 	baseURL := flag.String("base-url", itemresources.DefaultCDNBaseURL, "original resource CDN base URL")
 	download := flag.Bool("download", false, "download missing official pet-model ZIPs")
 	install := flag.Bool("install", false, "install verified stand/walk model files using Dltype.xml destination rule")

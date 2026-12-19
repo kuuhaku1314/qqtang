@@ -58,17 +58,6 @@ type serverPlayerRuntime struct {
 
 func loadServerStaticResources(config Config) (serverStaticResources, error) {
 	var resources serverStaticResources
-	loadItems := func(reason string) error {
-		if len(resources.itemEntries) != 0 {
-			return nil
-		}
-		entries, err := itemcatalog.Load(config.ClientRoot)
-		if err != nil {
-			return fmt.Errorf("load client item catalog for %s: %w", reason, err)
-		}
-		resources.itemEntries = entries
-		return nil
-	}
 	if config.ClientRoot != "" && config.DatabasePath != "" {
 		forgePath := filepath.Join(config.ClientRoot, "config", "avatarforge.ini")
 		if _, err := os.Stat(forgePath); err == nil {
@@ -115,38 +104,30 @@ func loadServerStaticResources(config Config) (serverStaticResources, error) {
 			return resources, err
 		}
 	}
-	if config.EquipmentSeedsPath != "" {
-		if err := loadItems("equipment"); err != nil {
-			return resources, err
-		}
+	gameplay := config.ClientRoot != "" && responseFamilyEnabled(config, func(response ResponseConfig) bool {
+		return response.QQTLoginSuccess || response.QQTGameBegin
+	})
+	// Role equipment is part of normal gameplay, even without GM or starter grants.
+	if gameplay || config.GMHTTPAddress != "" || config.EquipmentSeedsPath != "" || resources.breakEggCatalog != nil {
 		var err error
+		resources.itemEntries, err = itemcatalog.Load(config.ClientRoot)
+		if err != nil {
+			return resources, fmt.Errorf("load client item catalog: %w", err)
+		}
 		resources.equipmentCatalog, err = equipment.NewCatalog(resources.itemEntries)
 		if err != nil {
 			return resources, fmt.Errorf("build equipment catalog: %w", err)
 		}
+		resources.itemEffectCatalog = itemeffect.NewCatalog(itemeffect.Discover(resources.itemEntries))
+	}
+	if config.EquipmentSeedsPath != "" {
+		var err error
 		resources.equipmentSeeds, err = equipment.LoadSeeds(config.EquipmentSeedsPath, resources.equipmentCatalog)
 		if err != nil {
 			return resources, err
 		}
 	}
-	if config.GMHTTPAddress != "" && len(resources.itemEntries) == 0 {
-		if err := loadItems("GM tool"); err != nil {
-			return resources, err
-		}
-		if resources.equipmentCatalog == nil {
-			var err error
-			resources.equipmentCatalog, err = equipment.NewCatalog(resources.itemEntries)
-			if err != nil {
-				return resources, fmt.Errorf("build GM equipment catalog: %w", err)
-			}
-		}
-	}
-	if config.ClientRoot != "" && responseFamilyEnabled(config, func(response ResponseConfig) bool {
-		return response.QQTLoginSuccess || response.QQTGameBegin
-	}) {
-		if err := loadItems("item-use policy"); err != nil {
-			return resources, err
-		}
+	if gameplay {
 		resources.itemKindsByID = itemUseKinds(resources.itemEntries)
 		pets, err := petcatalog.Load(config.ClientRoot)
 		if err != nil {
@@ -241,13 +222,7 @@ func loadServerStaticResources(config Config) (serverStaticResources, error) {
 			}
 		}
 	}
-	if len(resources.itemEntries) != 0 {
-		resources.itemEffectCatalog = itemeffect.NewCatalog(itemeffect.Discover(resources.itemEntries))
-	}
 	if resources.breakEggCatalog != nil {
-		if err := loadItems("break-egg rewards"); err != nil {
-			return resources, err
-		}
 		known := make(map[uint16]struct{}, len(resources.itemEntries))
 		for _, entry := range resources.itemEntries {
 			if entry.ID > 0 && entry.ID <= math.MaxUint16 {

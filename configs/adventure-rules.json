@@ -1,20 +1,10 @@
 {
-  "schema_version": 5,
-  "reference_policy": "historical-reference-curated-with-5.2-client-item-catalog; unknown entity mappings and conflicting reports are not promoted as facts",
-  "source_files": [
-    "source/doc/drop_rate.json",
-    "source/doc/qqtang_adventure_drops_reference_v1.json",
-    "docs/item-id-catalog.json",
-    "runtime/analysis/decoded-client-config/battlefields.csv"
-  ],
   "npc_drop_pools": [
     {
       "id": "route-1-normal",
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-entity-medium; client-item-id-confirmed",
-      "notes": "魔法王国1。entity_id 未恢复，因此先作为路线级普通怪物候选，不伪造逐怪映射。",
       "normal_items": [
         {
           "item_id": 30083,
@@ -22,8 +12,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "狩猎刀",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30001,
@@ -31,8 +20,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "透明的瓶子",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30091,
@@ -40,8 +28,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "干净的雨水",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30002,
@@ -49,8 +36,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "煮药的罐子",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30092,
@@ -58,8 +44,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "纯净水",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30093,
@@ -67,8 +52,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "植物的汁液",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30094,
@@ -76,8 +60,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "融化的雪水",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30007,
@@ -85,8 +68,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "草药",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30013,
@@ -94,8 +76,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "未成熟的蔬菜",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 26001,
@@ -103,8 +84,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物体力药水",
-          "kind": "pet-food",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-food"
         }
       ]
     },
@@ -113,8 +93,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-boss-medium; client-item-id-confirmed",
-      "notes": "稀有装扮报告可能属于结算奖励且多数场景工厂不支持，本池只保留可安全落地的材料、粮食、技能书和宠物卡。",
       "normal_items": [
         {
           "item_id": 30007,
@@ -122,8 +100,7 @@
           "drop_time": 0,
           "weight": 60,
           "name": "草药",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30008,
@@ -131,8 +108,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "珍贵的草药",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30011,
@@ -140,8 +116,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "黑萎草叶子",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30016,
@@ -149,8 +124,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "美味的蔬菜",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 26002,
@@ -158,8 +132,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "category_rates.common_consumable"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -167,8 +140,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "堂币加加技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27031,
@@ -176,8 +148,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "声望加加1级",
-          "kind": "pet-skill-book",
-          "reference": "声望加加技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28001,
@@ -185,8 +156,7 @@
           "drop_time": 0,
           "weight": 6,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-card"
         },
         {
           "item_id": 28002,
@@ -194,8 +164,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "富有的酷比",
-          "kind": "pet-card",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-card"
         }
       ]
     },
@@ -204,8 +173,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-entity-medium; client-item-id-confirmed",
-      "notes": "魔法王国2路线级普通怪物候选。",
       "normal_items": [
         {
           "item_id": 30050,
@@ -213,8 +180,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "湿木头",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30058,
@@ -222,8 +188,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "金矿石",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30064,
@@ -231,8 +196,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "神奇果实",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30070,
@@ -240,8 +204,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "魔法碎片",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30071,
@@ -249,8 +212,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "魔法元素",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30082,
@@ -258,8 +220,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "锋利的小刀",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30076,
@@ -267,8 +228,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "手纸",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 26002,
@@ -276,8 +236,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-food"
         }
       ]
     },
@@ -286,8 +245,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-boss-medium-with-conflicts; client-item-id-confirmed",
-      "notes": "冲突宠物报告降权；配方书保留为稀有候选。",
       "normal_items": [
         {
           "item_id": 30058,
@@ -295,8 +252,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "金矿石",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30070,
@@ -304,8 +260,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "魔法碎片",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30071,
@@ -313,8 +268,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "魔法元素",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 26002,
@@ -322,8 +276,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-food"
         },
         {
           "item_id": 27011,
@@ -331,8 +284,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "勇气加加1级",
-          "kind": "pet-skill-book",
-          "reference": "alternative_reports"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 24056,
@@ -340,8 +292,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "蓝水晶合成书",
-          "kind": "craft-recipe",
-          "reference": "alternative_reports"
+          "kind": "craft-recipe"
         },
         {
           "item_id": 24057,
@@ -349,8 +300,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "紫水晶合成书",
-          "kind": "craft-recipe",
-          "reference": "alternative_reports"
+          "kind": "craft-recipe"
         },
         {
           "item_id": 28004,
@@ -358,8 +308,7 @@
           "drop_time": 0,
           "weight": 6,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-card"
         },
         {
           "item_id": 28005,
@@ -367,8 +316,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "勇敢的米多",
-          "kind": "pet-card",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-card"
         },
         {
           "item_id": 28009,
@@ -376,8 +324,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的恶魔",
-          "kind": "pet-card",
-          "reference": "alternative_reports"
+          "kind": "pet-card"
         }
       ]
     },
@@ -386,8 +333,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-entity-medium; client-item-id-confirmed",
-      "notes": "机械世界路线级普通怪物候选；矿石粉末按客户端名称矿石粉沫解析。",
       "normal_items": [
         {
           "item_id": 30038,
@@ -395,8 +340,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "掉落的羽毛",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30041,
@@ -404,8 +348,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "凤凰的羽毛",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30046,
@@ -413,8 +356,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "矿石粉沫",
-          "kind": "material",
-          "reference": "矿石粉末"
+          "kind": "material"
         },
         {
           "item_id": 30045,
@@ -422,8 +364,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "散落的灰尘",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30055,
@@ -431,8 +372,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "金属1",
-          "kind": "material",
-          "reference": "client-safe-local-support"
+          "kind": "material"
         },
         {
           "item_id": 30056,
@@ -440,8 +380,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "铁矿石",
-          "kind": "material",
-          "reference": "explicit_entity_drops:铁矿"
+          "kind": "material"
         },
         {
           "item_id": 30057,
@@ -449,8 +388,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "银矿石",
-          "kind": "material",
-          "reference": "explicit_entity_drops:银矿"
+          "kind": "material"
         },
         {
           "item_id": 26002,
@@ -458,8 +396,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-food"
         }
       ]
     },
@@ -468,8 +405,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-boss-medium-with-conflicts; client-item-id-confirmed",
-      "notes": "机械世界Boss候选；冲突宠物/技能书仅低权重出现。",
       "normal_items": [
         {
           "item_id": 30045,
@@ -477,8 +412,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "散落的灰尘",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 30047,
@@ -486,8 +420,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "火药粉沫",
-          "kind": "material",
-          "reference": "alternative_reports"
+          "kind": "material"
         },
         {
           "item_id": 30046,
@@ -495,8 +428,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "矿石粉沫",
-          "kind": "material",
-          "reference": "explicit_entity_drops"
+          "kind": "material"
         },
         {
           "item_id": 26003,
@@ -504,8 +436,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-food"
         },
         {
           "item_id": 27041,
@@ -513,8 +444,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "材料多多1级",
-          "kind": "pet-skill-book",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27051,
@@ -522,8 +452,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "积分多多1级",
-          "kind": "pet-skill-book",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28004,
@@ -531,8 +460,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "alternative_reports"
+          "kind": "pet-card"
         },
         {
           "item_id": 28005,
@@ -540,8 +468,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "勇敢的米多",
-          "kind": "pet-card",
-          "reference": "alternative_reports"
+          "kind": "pet-card"
         },
         {
           "item_id": 28006,
@@ -549,8 +476,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "勤劳的米多",
-          "kind": "pet-card",
-          "reference": "alternative_reports"
+          "kind": "pet-card"
         },
         {
           "item_id": 28015,
@@ -558,8 +484,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "爱情米多",
-          "kind": "pet-card",
-          "reference": "explicit_entity_drops"
+          "kind": "pet-card"
         }
       ]
     },
@@ -568,8 +493,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; client-item-id-confirmed",
-      "notes": "黑龙王国公开资料仅支持地图级池。",
       "normal_items": [
         {
           "item_id": 30068,
@@ -577,8 +500,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "魔法元素2",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30045,
@@ -586,8 +508,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "散落的灰尘",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30091,
@@ -595,8 +516,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "干净的雨水",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30088,
@@ -604,8 +524,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "宝石4",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30089,
@@ -613,8 +532,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宝石5",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30033,
@@ -622,8 +540,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "发光的珍珠",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30082,
@@ -631,8 +548,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "锋利的小刀",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30055,
@@ -640,8 +556,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "金属1",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30070,
@@ -649,8 +564,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "魔法碎片",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30044,
@@ -658,8 +572,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "冰沫",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         }
       ]
     },
@@ -668,8 +581,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-map-level-medium; client-item-id-confirmed",
-      "notes": "Boss逐怪映射未知；合成书和宠物卡降权。",
       "normal_items": [
         {
           "item_id": 30068,
@@ -677,8 +588,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "魔法元素2",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30045,
@@ -686,8 +596,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "散落的灰尘",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30088,
@@ -695,8 +604,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宝石4",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 30089,
@@ -704,8 +612,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "宝石5",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 24052,
@@ -713,8 +620,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "橙水晶合成书",
-          "kind": "craft-recipe",
-          "reference": "map_level_known_drops"
+          "kind": "craft-recipe"
         },
         {
           "item_id": 24042,
@@ -722,8 +628,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "闪电抵抗药剂合成书",
-          "kind": "craft-recipe",
-          "reference": "map_level_known_drops"
+          "kind": "craft-recipe"
         },
         {
           "item_id": 24056,
@@ -731,8 +636,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "蓝水晶合成书",
-          "kind": "craft-recipe",
-          "reference": "additional_reports"
+          "kind": "craft-recipe"
         },
         {
           "item_id": 24057,
@@ -740,8 +644,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "紫水晶合成书",
-          "kind": "craft-recipe",
-          "reference": "additional_reports"
+          "kind": "craft-recipe"
         },
         {
           "item_id": 28001,
@@ -749,8 +652,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "map_level_known_drops"
+          "kind": "pet-card"
         },
         {
           "item_id": 28012,
@@ -758,8 +660,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "琪琪",
-          "kind": "pet-card",
-          "reference": "additional_reports"
+          "kind": "pet-card"
         }
       ]
     },
@@ -768,8 +669,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; client-item-id-confirmed",
-      "notes": "迷之森林公开资料仅支持地图级池。",
       "normal_items": [
         {
           "item_id": 30091,
@@ -777,8 +676,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "干净的雨水",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 473,
@@ -786,8 +684,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "精灵之羽",
-          "kind": "key-material",
-          "reference": "map_level_known_drops; version-sensitive"
+          "kind": "key-material"
         },
         {
           "item_id": 26002,
@@ -795,8 +692,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -804,8 +700,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         }
       ]
     },
@@ -814,8 +709,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-map-level-medium; local-level-substitution",
-      "notes": "资料称无装备；技能书使用最低级安全ID，不扩张为装扮池。",
       "normal_items": [
         {
           "item_id": 30091,
@@ -823,8 +716,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "干净的雨水",
-          "kind": "material",
-          "reference": "map_level_known_drops"
+          "kind": "material"
         },
         {
           "item_id": 473,
@@ -832,8 +724,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "精灵之羽",
-          "kind": "key-material",
-          "reference": "map_level_known_drops; version-sensitive"
+          "kind": "key-material"
         },
         {
           "item_id": 26003,
@@ -841,8 +732,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -850,8 +740,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -859,8 +748,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27011,
@@ -868,8 +756,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "勇气加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         }
       ]
     },
@@ -878,8 +765,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; client-item-id-confirmed",
-      "notes": "迷之沙漠路线级普通池；时空之沙保持低权重且标记版本冲突。",
       "normal_items": [
         {
           "item_id": 26001,
@@ -887,8 +772,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物体力药水",
-          "kind": "pet-food",
-          "reference": "map_level_known_drops"
+          "kind": "pet-food"
         },
         {
           "item_id": 26002,
@@ -896,8 +780,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "map_level_known_drops"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -905,8 +788,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "map_level_known_drops"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -914,8 +796,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 477,
@@ -923,8 +804,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "时空之沙",
-          "kind": "key-material",
-          "reference": "map_level_known_drops; low/version-conflict"
+          "kind": "key-material"
         }
       ]
     },
@@ -933,8 +813,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-map-level-medium-with-version-conflicts",
-      "notes": "宠物和圣诞包袱均降权；不把历史装备报告当5.2确定真值。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -942,8 +820,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "map_level_known_drops"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -951,8 +828,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "map_level_known_drops"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -960,8 +836,7 @@
           "drop_time": 0,
           "weight": 25,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "category common_consumable"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -969,8 +844,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28012,
@@ -978,8 +852,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "琪琪",
-          "kind": "pet-card",
-          "reference": "map_level_known_drops"
+          "kind": "pet-card"
         },
         {
           "item_id": 28008,
@@ -987,8 +860,7 @@
           "drop_time": 0,
           "weight": 5,
           "name": "布鲁斯",
-          "kind": "pet-card",
-          "reference": "map_level_known_drops"
+          "kind": "pet-card"
         },
         {
           "item_id": 28013,
@@ -996,8 +868,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "恩佐",
-          "kind": "pet-card",
-          "reference": "map_level_known_drops"
+          "kind": "pet-card"
         },
         {
           "item_id": 92,
@@ -1005,8 +876,7 @@
           "drop_time": 0,
           "weight": 1,
           "name": "圣诞包袱",
-          "kind": "avatar-cosmetic",
-          "reference": "equipment_reports; version-sensitive"
+          "kind": "avatar-cosmetic"
         },
         {
           "item_id": 477,
@@ -1014,8 +884,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "时空之沙",
-          "kind": "key-material",
-          "reference": "map_level_known_drops; low/version-conflict"
+          "kind": "key-material"
         }
       ]
     },
@@ -1024,8 +893,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 33,
-      "confidence": "local-fallback-low; client-item-id-confirmed",
-      "notes": "迷之底缺少可靠公开表；不继承迷之沙漠，只提供低掉率的通用探险物品保底池。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1033,8 +900,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1042,8 +908,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -1051,8 +916,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27011,
@@ -1060,8 +924,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "勇气加加1级",
-          "kind": "pet-skill-book",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-skill-book"
         }
       ]
     },
@@ -1070,8 +933,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 90,
-      "confidence": "local-fallback-low; client-item-id-confirmed",
-      "notes": "迷之底Boss表未知；使用低稀有度通用粮食、技能书和普通宠物卡，后续由5.2实测替换。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1079,8 +940,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1088,8 +948,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1097,8 +956,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -1106,8 +964,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27011,
@@ -1115,8 +972,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "勇气加加1级",
-          "kind": "pet-skill-book",
-          "reference": "local-fallback; generic adventure category"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28001,
@@ -1124,8 +980,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "local-fallback; generic common pet"
+          "kind": "pet-card"
         },
         {
           "item_id": 28004,
@@ -1133,8 +988,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "local-fallback; generic common pet"
+          "kind": "pet-card"
         }
       ]
     },
@@ -1143,8 +997,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; local-level-substitution",
-      "notes": "风暴海湾：资料仅确认宠物粮、宠物技能书和宠物类别。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1152,8 +1004,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1161,8 +1012,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1170,8 +1020,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -1179,8 +1028,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27011,
@@ -1188,8 +1036,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "勇气加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         }
       ]
     },
@@ -1198,8 +1045,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-category-medium; local-pet-substitution",
-      "notes": "宠物类别未给品种，使用客户端普通宠物卡低权重候选。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1207,8 +1052,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1216,8 +1060,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1225,8 +1068,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -1234,8 +1076,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27011,
@@ -1243,8 +1084,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "勇气加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28001,
@@ -1252,8 +1092,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28004,
@@ -1261,8 +1100,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28009,
@@ -1270,8 +1108,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的恶魔",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28012,
@@ -1279,8 +1116,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "琪琪",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28013,
@@ -1288,8 +1124,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "恩佐",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         }
       ]
     },
@@ -1298,8 +1133,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; local-level-substitution",
-      "notes": "极昼平原：与后期冰系资料的类别边界一致。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1307,8 +1140,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1316,8 +1148,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1325,8 +1156,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27021,
@@ -1334,8 +1164,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "积分加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27031,
@@ -1343,8 +1172,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "声望加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         }
       ]
     },
@@ -1353,8 +1181,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-category-medium; local-pet-substitution",
-      "notes": "同冰系通用Boss策略。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1362,8 +1188,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1371,8 +1196,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1380,8 +1204,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27021,
@@ -1389,8 +1212,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "积分加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27031,
@@ -1398,8 +1220,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "声望加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28001,
@@ -1407,8 +1228,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28004,
@@ -1416,8 +1236,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28009,
@@ -1425,8 +1244,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的恶魔",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28012,
@@ -1434,8 +1252,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "琪琪",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28013,
@@ -1443,8 +1260,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "恩佐",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         }
       ]
     },
@@ -1453,8 +1269,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; local-level-substitution",
-      "notes": "怒风峡谷：与后期冰系资料的类别边界一致。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1462,8 +1276,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1471,8 +1284,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1480,8 +1292,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27041,
@@ -1489,8 +1300,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "材料多多1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27051,
@@ -1498,8 +1308,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "积分多多1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         }
       ]
     },
@@ -1508,8 +1317,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-category-medium; local-pet-substitution",
-      "notes": "同冰系通用Boss策略。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1517,8 +1324,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1526,8 +1332,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1535,8 +1340,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27041,
@@ -1544,8 +1348,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "材料多多1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27051,
@@ -1553,8 +1356,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "积分多多1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28001,
@@ -1562,8 +1364,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28004,
@@ -1571,8 +1372,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28009,
@@ -1580,8 +1380,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的恶魔",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28012,
@@ -1589,8 +1388,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "琪琪",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28013,
@@ -1598,8 +1396,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "恩佐",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         }
       ]
     },
@@ -1608,8 +1405,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; local-level-substitution",
-      "notes": "守望山麓：与后期冰系资料的类别边界一致。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1617,8 +1412,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1626,8 +1420,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1635,8 +1428,7 @@
           "drop_time": 0,
           "weight": 20,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -1644,8 +1436,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27031,
@@ -1653,8 +1444,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "声望加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         }
       ]
     },
@@ -1663,8 +1453,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-category-medium; local-pet-substitution",
-      "notes": "同冰系通用Boss策略。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1672,8 +1460,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1681,8 +1468,7 @@
           "drop_time": 0,
           "weight": 40,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1690,8 +1476,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27001,
@@ -1699,8 +1484,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "糖币加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27031,
@@ -1708,8 +1492,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "声望加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28001,
@@ -1717,8 +1500,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28004,
@@ -1726,8 +1508,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28009,
@@ -1735,8 +1516,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的恶魔",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28012,
@@ -1744,8 +1524,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "琪琪",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28013,
@@ -1753,8 +1532,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "恩佐",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         }
       ]
     },
@@ -1763,8 +1541,6 @@
       "enabled": true,
       "max_drop_count": 1,
       "drop_chance_percent": 38,
-      "confidence": "historical-map-level-medium; local-level-substitution",
-      "notes": "永冬之巅：玩家资料称宠物粮食量较高，因此食品权重最高。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1772,8 +1548,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1781,8 +1556,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1790,8 +1564,7 @@
           "drop_time": 0,
           "weight": 30,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27021,
@@ -1799,8 +1572,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "积分加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27041,
@@ -1808,8 +1580,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "材料多多1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         }
       ]
     },
@@ -1818,8 +1589,6 @@
       "enabled": true,
       "max_drop_count": 3,
       "drop_chance_percent": 95,
-      "confidence": "historical-category-medium; local-pet-substitution",
-      "notes": "永冬Boss通用类别池；不加入资料未支持的矿石/宝石。",
       "normal_items": [
         {
           "item_id": 26002,
@@ -1827,8 +1596,7 @@
           "drop_time": 0,
           "weight": 50,
           "name": "宠物粮食小",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26003,
@@ -1836,8 +1604,7 @@
           "drop_time": 0,
           "weight": 45,
           "name": "宠物粮食中",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 26004,
@@ -1845,8 +1612,7 @@
           "drop_time": 0,
           "weight": 35,
           "name": "宠物粮食大",
-          "kind": "pet-food",
-          "reference": "generic宠物粮食"
+          "kind": "pet-food"
         },
         {
           "item_id": 27021,
@@ -1854,8 +1620,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "积分加加1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 27041,
@@ -1863,8 +1628,7 @@
           "drop_time": 0,
           "weight": 8,
           "name": "材料多多1级",
-          "kind": "pet-skill-book",
-          "reference": "generic宠物技能书"
+          "kind": "pet-skill-book"
         },
         {
           "item_id": 28001,
@@ -1872,8 +1636,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的酷比",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28004,
@@ -1881,8 +1644,7 @@
           "drop_time": 0,
           "weight": 4,
           "name": "普通的米多",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28009,
@@ -1890,8 +1652,7 @@
           "drop_time": 0,
           "weight": 3,
           "name": "普通的恶魔",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28012,
@@ -1899,8 +1660,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "琪琪",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         },
         {
           "item_id": 28013,
@@ -1908,8 +1668,7 @@
           "drop_time": 0,
           "weight": 2,
           "name": "恩佐",
-          "kind": "pet-card",
-          "reference": "generic宠物"
+          "kind": "pet-card"
         }
       ]
     }
@@ -1919,8 +1678,6 @@
       "id": "route-1-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
-      "notes": "每关最多5次独立墙内材料机会。",
       "items": [
         {
           "item_id": 30067,
@@ -1928,8 +1685,7 @@
           "drop_time": 0,
           "weight": 1,
           "name": "魔法元素1",
-          "kind": "material",
-          "reference": "existing-client-validated-wall-policy"
+          "kind": "material"
         },
         {
           "item_id": 30068,
@@ -1937,8 +1693,7 @@
           "drop_time": 0,
           "weight": 1,
           "name": "魔法元素2",
-          "kind": "material",
-          "reference": "existing-client-validated-wall-policy"
+          "kind": "material"
         },
         {
           "item_id": 30069,
@@ -1946,8 +1701,7 @@
           "drop_time": 0,
           "weight": 1,
           "name": "魔法碎屑",
-          "kind": "material",
-          "reference": "existing-client-validated-wall-policy"
+          "kind": "material"
         }
       ]
     },
@@ -1955,7 +1709,6 @@
       "id": "route-2-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30043,
@@ -1987,7 +1740,6 @@
       "id": "route-3-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30055,
@@ -2019,7 +1771,6 @@
       "id": "route-4-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30031,
@@ -2051,7 +1802,6 @@
       "id": "route-5-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30049,
@@ -2083,7 +1833,6 @@
       "id": "route-6-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30061,
@@ -2115,8 +1864,6 @@
       "id": "route-7-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
-      "notes": "迷之底墙体材料沿用独立本地基础材料策略，不代表怪物掉落。",
       "items": [
         {
           "item_id": 30079,
@@ -2148,7 +1895,6 @@
       "id": "route-8-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30091,
@@ -2180,7 +1926,6 @@
       "id": "route-9-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30007,
@@ -2212,7 +1957,6 @@
       "id": "route-10-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30013,
@@ -2244,7 +1988,6 @@
       "id": "route-11-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30085,
@@ -2276,7 +2019,6 @@
       "id": "route-12-wall",
       "rolls": 5,
       "drop_chance_percent": 35,
-      "confidence": "local-policy; no official per-wall table",
       "items": [
         {
           "item_id": 30043,

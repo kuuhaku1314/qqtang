@@ -21,7 +21,9 @@
 
 ## 启动与配置
 
-默认入口为 [server-directory-local-ui.json](../configs/server-directory-local-ui.json)。服务端从配置文件所在目录解析数据库、规则、模型和运行库的相对路径。
+Windows 和 Linux 共用 [server-directory-local-ui.json](../configs/server-directory-local-ui.json)。数据库、规则、模型和运行库的相对路径以配置文件所在目录为起点。省略 `shared_library_path` 时，服务端按系统和 CPU 架构选择包内的 ONNX Runtime。
+
+默认不发放额外套装。如需发放，可在 `configs` 下创建 `starter-loadouts.json`，并在主配置中加入 `"equipment_seeds_path": "starter-loadouts.json"`。文件以 `{"seeds":[]}` 为初始内容，每项填写 `uin`、`key`、`inventory` 和 `assignments`。同一账号的同一个 `key` 只发放一次。
 
 规则文件均使用单个 JSON 对象。角色、探险、竞技地图、初始套装、砸蛋、锻造和 GM 图标配置中的版本号只作标注。修改这些文件时无需更新版本号或补齐资料来源。服务端仍检查字段名、类型、物品和地图引用、概率与数量范围。网络设置、GM 认证、客户端二进制格式和模型输入各有独立的格式要求。
 

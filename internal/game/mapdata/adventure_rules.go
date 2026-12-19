@@ -13,9 +13,9 @@ import (
 // battlefield files remain authoritative evidence for map composition, while
 // this JSON provides the values the retired official game server used to own.
 type AdventureRules struct {
-	SchemaVersion   uint32                  `json:"schema_version"`
-	ReferencePolicy string                  `json:"reference_policy"`
-	SourceFiles     []string                `json:"source_files"`
+	SchemaVersion   uint32                  `json:"schema_version,omitempty"`
+	ReferencePolicy string                  `json:"reference_policy,omitempty"`
+	SourceFiles     []string                `json:"source_files,omitempty"`
 	NPCDropPools    []AdventureNPCDropPool  `json:"npc_drop_pools"`
 	WallDropPools   []AdventureWallDropPool `json:"wall_drop_pools"`
 	Maps            []AdventureStageRule    `json:"maps"`
@@ -114,7 +114,7 @@ type AdventureNPCDropPool struct {
 	Enabled     bool                   `json:"enabled"`
 	DropCount   byte                   `json:"max_drop_count"`
 	DropChance  byte                   `json:"drop_chance_percent"`
-	Confidence  string                 `json:"confidence"`
+	Confidence  string                 `json:"confidence,omitempty"`
 	Notes       string                 `json:"notes,omitempty"`
 	NormalItems []AdventureNPCDropItem `json:"normal_items"`
 }
@@ -127,7 +127,7 @@ type AdventureWallDropPool struct {
 	ID         string                 `json:"id"`
 	Rolls      byte                   `json:"rolls"`
 	DropChance byte                   `json:"drop_chance_percent"`
-	Confidence string                 `json:"confidence"`
+	Confidence string                 `json:"confidence,omitempty"`
 	Notes      string                 `json:"notes,omitempty"`
 	Items      []AdventureNPCDropItem `json:"items"`
 }
